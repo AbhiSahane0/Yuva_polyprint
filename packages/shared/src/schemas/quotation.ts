@@ -214,6 +214,28 @@ export const quotationItemSchema = z
     repeatWidth: positiveNumber('Repeat width'),
     repeatHeight: positiveNumber('Repeat height'),
     cylinderCount: z.coerce.number().int().min(0, 'Cannot be negative'),
+    /**
+     * Of those cylinders, how many are already being cut for another job on
+     * this same quotation.
+     *
+     * **This is where colours and cylinders stop being one number.** Two packs
+     * in a range print six colours each, and four of the six cylinders carry
+     * artwork common to both — the brand block, the barcode panel, the FSSAI
+     * mark. The works engraves those four once and mounts them on both jobs.
+     * The second line still prints six colours, still takes six stations and
+     * still carries six colours of ink; only the engraving is already bought.
+     *
+     * Before this existed the office had to type a smaller cylinder count to
+     * get the right money, and the colour strip follows that box — so two of
+     * the six colours were deleted off the line, taking their ink and their
+     * stations with them. The quotation came out cheaper than it should and
+     * the job sheet came out wrong.
+     *
+     * A count rather than a link to the other line: the office knows how many
+     * are common and the costing needs nothing more. Which line pays for them
+     * is answered by which line was quoted first.
+     */
+    sharedCylinders: z.coerce.number().int().min(0, 'Cannot be negative').default(0),
     transportCost: zeroOrMore('Transport cost').default(0),
 
     /**
@@ -313,12 +335,22 @@ export const quotationItemSchema = z
     const owned = repaired.customerCylinders ? { ...repaired, chargeCylinders: false } : repaired;
 
     /*
+     * More shared than there are cylinders is not an opinion to preserve. It
+     * would bill a negative number of cylinders — money OFF the quotation —
+     * so it is capped here, where every path into a line goes through.
+     */
+    const shared = {
+      ...owned,
+      sharedCylinders: Math.min(owned.sharedCylinders, owned.cylinderCount),
+    };
+
+    /*
      * A roll is film on a reel: there are no pouches to count, so the choice is
      * not offered and cannot be smuggled in through the API either. Everything
      * else takes what the office chose, falling back to the trade convention.
      */
     return {
-      ...owned,
+      ...shared,
       pricingBasis:
         line.jobKind === 'ROLL'
           ? ('PER_KG' as const)

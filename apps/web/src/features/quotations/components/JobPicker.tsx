@@ -215,7 +215,13 @@ export function JobPicker({
                   ? 'Pick a design, or type a new one'
                   : 'What this quotation is for'
             }
-            chips={chips.length > 0 ? chips : null}
+            /*
+             * Always, even when empty. Handing it only once there is a chip
+             * made the input move into a new parent on the first add, which
+             * remounted it and took the focus away mid-sentence: the office
+             * typed the second job name into nothing at all.
+             */
+            chips={chips}
             onChange={setDraft}
             /* The row itself, not its text — two of this works' designs read
                the same. See `jobOptions`. */
