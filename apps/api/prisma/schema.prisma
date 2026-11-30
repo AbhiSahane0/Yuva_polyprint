@@ -545,6 +545,15 @@ model QuotationItem {
   /// cylinders nobody here has seen.
   customerCylinders Boolean @default(false) @map("customer_cylinders")
 
+  /// Of this line's cylinders, how many another line on the same quotation is
+  /// already paying to engrave.
+  ///
+  /// Two packs in one range print six colours each and share four cylinders —
+  /// the brand block, the barcode panel, the FSSAI mark. The works cuts those
+  /// once. The second line still prints six colours on six stations; only the
+  /// engraving is already bought, so only the engraving is discounted.
+  sharedCylinders Int @default(0) @map("shared_cylinders")
+
   /// A repeat order sometimes needs a cylinder re-engraved rather than a new
   /// set cut. Ticked on the line, with the cylinders and what each costs below
   /// — the repair is charged in the cylinder bucket, so it is advance-billed
@@ -2330,6 +2339,7 @@ model StockReservation {
   /// One row per material per card: raising a card twice for the same film
   /// should correct the figure, not hold it twice.
   /**
+   * /**
    * /**
    * /**
    * /**

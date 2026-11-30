@@ -6,6 +6,7 @@ import {
   useWatch,
   type Control,
   type UseFormRegister,
+  type UseFormGetValues,
   type UseFormSetValue,
 } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -14,6 +15,7 @@ import {
   ArrowRight,
   Building2,
   Check,
+  Copy,
   Palette,
   Plus,
   Trash2,
@@ -119,7 +121,7 @@ import {
 } from '@/features/costing/api/use-rate-costing';
 import { ColourFields } from '../components/ColourFields';
 import { itemFormValues } from '../lib/item-form-values';
-import { BLANK_DESIGN, designValues, nameJob, setNumber } from '../lib/saved-job';
+import { BLANK_DESIGN, copyOfJob, designValues, nameJob, setNumber } from '../lib/saved-job';
 import {
   CostingOverrides,
   strippedCosting,
@@ -463,6 +465,44 @@ export default function QuotationFormPage() {
    * unlinks it: it is a new design now, and it is quoted for its own cylinders
    * rather than borrowing the ones the old name's set accounted for.
    */
+  /**
+   * The same job again, to price a variant of it.
+   *
+   * A works quoting four sizes of one pack fills in the structure, the
+   * colours, the plies and the cylinder figures four times, changing two
+   * numbers each time. This copies the line whole and drops it in beside the
+   * original, where the office changes what differs.
+   *
+   * Three things are deliberately NOT copied:
+   *
+   * - **`id`**, or the save would write both lines over one stored row.
+   * - **`jobId`**, because the copy is not the design it came from. A 500gm
+   *   pack copied to make the 1kg is a different design with its own
+   *   cylinders, and leaving the link on would quote the new size as a repeat
+   *   of the old one — free cylinders on a set nobody has cut.
+   * - **the repeat discount**, for the same reason: a copy starts out as a
+   *   new design and is charged for its own set until somebody says
+   *   otherwise. Where it genuinely shares cylinders with the original, that
+   *   is what the shared-cylinders box is for.
+   */
+  function duplicateJob(index: number) {
+    /*
+     * From the form, not from `watched`.
+     *
+     * `watch()` hands back a snapshot that lags behind a nested array written
+     * with `setValue` — and the colour strip is exactly that. Cloning the
+     * snapshot copied a six-colour job as a four-colour one: the two specials
+     * the office had added were simply not in it, and the copy came out two
+     * cylinders and two stations short with nothing on screen to say so.
+     * `getValues` is the live state.
+     */
+    const source = getValues(`items.${index}`) as ItemValues | undefined;
+    if (!source) return;
+
+    items.insert(index + 1, copyOfJob(source as Record<string, unknown>) as ItemValues);
+    toast.success('Job copied — change what differs');
+  }
+
   function renameJob(index: number, name: string) {
     nameJob(setValue, index, customerJobs, name, jobLines[index]?.jobId ?? null);
   }
@@ -783,6 +823,8 @@ export default function QuotationFormPage() {
           repeatWidth: num(item?.repeatWidth),
           repeatHeight: num(item?.repeatHeight),
           cylinderCount: num(item?.cylinderCount),
+          /* Reduces what is charged, not what is printed — see the schema. */
+          sharedCylinders: num(item?.sharedCylinders),
           transportCost: num(item?.transportCost),
           chargeCylinders: item?.chargeCylinders !== false,
           /* Charged whether or not a new set is, so the panel's total is on the
@@ -1608,6 +1650,7 @@ export default function QuotationFormPage() {
                 control={control}
                 register={register}
                 setValue={setValue}
+                getValues={getValues}
                 films={films}
                 materials={materials ?? []}
                 isEdit={isEdit}
@@ -1618,6 +1661,7 @@ export default function QuotationFormPage() {
                 errors={formState.errors.items?.[index] as JobErrors | undefined}
                 canRemove={items.fields.length > 1}
                 onRemove={() => items.remove(index)}
+                onDuplicate={() => duplicateJob(index)}
                 costingOverrides={{
                   marginPercent: numOrNull(watched.marginPercent),
                   transportPerKg: numOrNull(watched.transportPerKg),
@@ -1797,6 +1841,7 @@ function JobCard({
   control,
   register,
   setValue,
+  getValues,
   films,
   materials,
   isEdit,
@@ -1807,6 +1852,7 @@ function JobCard({
   errors,
   canRemove,
   onRemove,
+  onDuplicate,
   costingOverrides,
   selectedQuantity,
   onSelectQuantity,
@@ -1815,6 +1861,7 @@ function JobCard({
   control: Control<CreateQuotationFormValues>;
   register: UseFormRegister<CreateQuotationFormValues>;
   setValue: UseFormSetValue<CreateQuotationFormValues>;
+  getValues: UseFormGetValues<CreateQuotationFormValues>;
   films: Film[];
   /** The full rate catalogue — the costing panel needs inks and solvents too. */
   materials: Material[];
@@ -1833,6 +1880,7 @@ function JobCard({
   errors: JobErrors | undefined;
   canRemove: boolean;
   onRemove: () => void;
+  onDuplicate: () => void;
   /** Quotation-wide costing the office has overridden; blank follows the works'. */
   costingOverrides: RateCostingOverrides;
   /** Quotation-wide: which quantity the customer is quoted, 1-based. */
@@ -1888,11 +1936,22 @@ function JobCard({
   const seeded = useRef(false);
   useEffect(() => {
     if (seeded.current || isEdit) return;
-    if (colours.length > 0 || processPalette.length === 0) return;
+    /*
+     * The live colours, not the `item` prop.
+     *
+     * The prop comes off `watch()` and lags a render behind a card that has
+     * only just been mounted — so a line inserted WITH colours already on it
+     * looked empty for exactly one render, and this effect seeded the four
+     * process colours straight over them. Duplicating a six-colour job gave a
+     * four-colour copy, two cylinders and two stations short, with nothing on
+     * screen to say what had happened.
+     */
+    const live = (getValues(`items.${index}.colours`) ?? []) as unknown[];
+    if (live.length > 0 || colours.length > 0 || processPalette.length === 0) return;
     seeded.current = true;
     setValue(`items.${index}.colours`, processPalette as never, { shouldDirty: false });
     setNumber(setValue, `items.${index}.cylinderCount`, processPalette.length);
-  }, [isEdit, colours.length, processPalette, index, setValue]);
+  }, [isEdit, colours.length, processPalette, index, setValue, getValues]);
 
   /*
    * The colour strip and the Cylinders box are one fact told twice, so they move
@@ -2184,11 +2243,25 @@ function JobCard({
             </p>
           ) : null}
         </div>
-        {canRemove ? (
-          <IconButton tone="danger" onClick={onRemove} aria-label={`Remove job ${index + 1}`}>
-            <Trash2 className="size-4" />
+        <div className="flex shrink-0 items-center gap-1">
+          {/*
+            Beside the bin rather than at the foot of the card: this is the
+            card you are looking at when you realise you want another like it,
+            and the copy lands directly underneath.
+          */}
+          <IconButton
+            onClick={onDuplicate}
+            aria-label={`Duplicate job ${index + 1}`}
+            title="Copy this job, with everything filled in"
+          >
+            <Copy className="size-4" />
           </IconButton>
-        ) : null}
+          {canRemove ? (
+            <IconButton tone="danger" onClick={onRemove} aria-label={`Remove job ${index + 1}`}>
+              <Trash2 className="size-4" />
+            </IconButton>
+          ) : null}
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-12">
@@ -2608,11 +2681,14 @@ function JobCard({
                       />
                     </Field>
                   </div>
-                  <div className="sm:col-span-3">
+                  <div className="sm:col-span-2">
                     {/*
                     One per colour, both ways. Typing a bigger number adds
                     specials — a station carrying something nobody has named yet
                     — and a smaller one takes colours off, newest first.
+
+                    Which is exactly why it is the wrong box for a job that
+                    shares cylinders with another: see "Shared" beside it.
                   */}
                     <Field
                       label="Total No. of Cylinders"
@@ -2630,7 +2706,32 @@ function JobCard({
                       />
                     </Field>
                   </div>
-                  <div className="sm:col-span-3">
+                  <div className="sm:col-span-2">
+                    {/*
+                      The box that lets colours and cylinders disagree.
+
+                      Two packs in a range print six colours each and share
+                      four cylinders — the brand block, the barcode panel, the
+                      FSSAI mark. Before this the office had to type 2 in the
+                      box above to get the right money, and that box drives the
+                      colour strip: two colours vanished off the line, taking
+                      their ink and their stations with them. Here the line
+                      keeps its six colours and pays for two cylinders.
+                    */}
+                    <Field
+                      label="Shared"
+                      htmlFor={`items.${index}.sharedCylinders`}
+                      hint="Cut for another job"
+                      error={errors?.sharedCylinders?.message}
+                    >
+                      <NumberInput
+                        id={`items.${index}.sharedCylinders`}
+                        invalid={Boolean(errors?.sharedCylinders)}
+                        {...register(`items.${index}.sharedCylinders`)}
+                      />
+                    </Field>
+                  </div>
+                  <div className="sm:col-span-2">
                     <Field
                       label="Transport"
                       htmlFor={`items.${index}.transportCost`}
@@ -2743,7 +2844,23 @@ function JobCard({
                     </Field>
                   </div>
                   <div className="sm:col-span-3">
-                    <Field label="Total cylinder cost" htmlFor={`items.${index}.totalCylinderCost`}>
+                    <Field
+                      label="Total cylinder cost"
+                      htmlFor={`items.${index}.totalCylinderCost`}
+                      /*
+                        The arithmetic in words, whenever the money does not
+                        match the count. Six cylinders against a two-cylinder
+                        charge looks like a mistake until something says why,
+                        and the office should not have to divide to find out.
+                      */
+                      hint={
+                        num(item?.sharedCylinders) > 0
+                          ? `${formatNumber(num(item?.cylinderCount))} cylinders, ` +
+                            `${formatNumber(num(item?.sharedCylinders))} shared — ` +
+                            `${formatNumber(cost?.geometry.cylindersCharged ?? 0)} charged`
+                          : undefined
+                      }
+                    >
                       <ReadOnlyValue value={formatRs(cost?.geometry.totalCylinderCost ?? 0)} />
                     </Field>
                   </div>

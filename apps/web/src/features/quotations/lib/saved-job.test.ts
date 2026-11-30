@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CustomerJob } from '@yuva/shared';
-import { applySavedJob, designValues, jobOptions, nameJob, savedJobNamed } from './saved-job';
+import {
+  applySavedJob,
+  copyOfJob,
+  designValues,
+  jobOptions,
+  nameJob,
+  savedJobNamed,
+} from './saved-job';
 
 /**
  * **Naming the job on the first step, where the office already knows it.**
@@ -292,5 +299,74 @@ describe('a saved design as a whole line', () => {
         .map((field) => `items.0.${field}`)
         .sort(),
     );
+  });
+});
+
+/**
+ * **Copying a job to price a variant of it.**
+ *
+ * The works quotes four sizes of one pack far more often than it quotes four
+ * unrelated jobs, and each size differs from the last by two numbers. What
+ * must NOT come across is anything that ties the copy to the row or the
+ * design it came from — each of those is a way to lose a job or give away a
+ * set of cylinders.
+ */
+describe('a job copied to make its variant', () => {
+  const SOURCE = {
+    id: 'row-1',
+    jobId: 'design-1',
+    jobName: 'Range Pack 500gm',
+    widthMm: '320',
+    heightMm: '180',
+    cylinderCount: '6',
+    sharedCylinders: '4',
+    chargeCylinders: false,
+    colours: [{ name: 'Cyan' }, { name: 'Magenta' }, { name: 'Yellow' }, { name: 'Black' }],
+    layers: [{ materialId: 'm1', micron: 12 }],
+  };
+
+  it('brings everything the office would otherwise retype', () => {
+    const copy = copyOfJob(SOURCE);
+
+    expect(copy.widthMm).toBe('320');
+    expect(copy.heightMm).toBe('180');
+    expect(copy.cylinderCount).toBe('6');
+    expect(copy.layers).toEqual(SOURCE.layers);
+    expect(copy.colours).toEqual(SOURCE.colours);
+  });
+
+  /* The stored row's key. Left on, the save writes both lines over one row
+     and one of the two jobs is simply gone. */
+  it('is a new line, not the same one twice', () => {
+    expect(copyOfJob(SOURCE)).not.toHaveProperty('id');
+  });
+
+  /*
+   * The expensive one. A 500gm pack copied to make the 1kg is a different
+   * design needing its own cylinders — left linked, the copy is quoted as a
+   * repeat of the original and the works engraves a set it never charged for.
+   */
+  it('is not the design it was copied from', () => {
+    const copy = copyOfJob(SOURCE);
+    expect(copy.jobId).toBeNull();
+    expect(copy.chargeCylinders).toBe(true);
+  });
+
+  /* Shared cylinders DO come across: a copy of a line sharing four almost
+     certainly shares the same four. */
+  it('keeps what it shares with the rest of the quotation', () => {
+    expect(copyOfJob(SOURCE).sharedCylinders).toBe('4');
+  });
+
+  it('says in its name that it is a copy', () => {
+    expect(copyOfJob(SOURCE).jobName).toBe('Range Pack 500gm (copy)');
+    expect(copyOfJob({ jobName: '  ' }).jobName).toBe('Job (copy)');
+  });
+
+  /* A deep copy, or editing the copy's plies would edit the original's. */
+  it('shares no array with the job it came from', () => {
+    const copy = copyOfJob(SOURCE);
+    expect(copy.layers).not.toBe(SOURCE.layers);
+    expect(copy.colours).not.toBe(SOURCE.colours);
   });
 });

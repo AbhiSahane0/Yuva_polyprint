@@ -306,6 +306,24 @@ export interface ItemGeometryInputs {
   repeatWidth: number;
   repeatHeight: number;
   cylinderCount: number;
+  /**
+   * Of those cylinders, how many another line on this quotation is already
+   * paying to cut.
+   *
+   * **Colours and cylinders are not the same count once two jobs share a
+   * set.** Two packs in one range often print six colours each while four of
+   * the six cylinders carry artwork common to both — the brand block, the
+   * barcode panel, the FSSAI mark. The works cuts those four once and mounts
+   * them on both jobs. The second job still prints six colours, still needs
+   * six stations and still carries six colours' worth of ink; it is only the
+   * engraving that is already bought.
+   *
+   * So this reduces what is CHARGED and nothing else. The colour strip, the
+   * stations and the ink are untouched, which is the whole point — the office
+   * used to have to type a smaller cylinder count, and that deleted colours
+   * off the line.
+   */
+  sharedCylinders?: number;
   transportCost?: number;
   /**
    * False when the design's cylinders already exist, so nothing is charged for
@@ -339,6 +357,15 @@ export interface ItemGeometry {
   cylinderWidth: number;
   cylinderCircumference: number;
   costPerCylinder: number;
+  /**
+   * How many cylinders this line is actually being billed for.
+   *
+   * Not the same as `cylinderCount` once a line shares a set with another job
+   * or is a repeat. Reported so the screen and the printed document can say
+   * "six cylinders, four shared — two charged" rather than leaving the office
+   * to work out why the money does not match the count.
+   */
+  cylindersCharged: number;
   totalCylinderCost: number;
 }
 
@@ -610,9 +637,21 @@ export function computeItemGeometry(input: ItemGeometryInputs, cylinderRate: num
    * A repair is charged whatever the count: a cylinder being put right is one
    * that already exists and was never going to be counted here.
    */
-  const charged = (input.chargeCylinders ?? true) && input.cylinderCount > 0;
+  /*
+   * How many of this line's cylinders the works is actually cutting for it.
+   *
+   * Clamped rather than trusted: a shared count above the cylinder count would
+   * otherwise bill a negative number of cylinders and take money off the
+   * quotation. The schema refuses it too; this is the arithmetic refusing to
+   * produce nonsense whatever it is handed.
+   */
+  const shared = Math.min(Math.max(input.sharedCylinders ?? 0, 0), input.cylinderCount);
+  const cylindersCharged =
+    (input.chargeCylinders ?? true) ? Math.max(input.cylinderCount - shared, 0) : 0;
+
+  const charged = cylindersCharged > 0;
   const totalCylinderCost = charged
-    ? round(costPerCylinder * input.cylinderCount + (input.transportCost ?? 0) + repairCost, 2)
+    ? round(costPerCylinder * cylindersCharged + (input.transportCost ?? 0) + repairCost, 2)
     : repairCost;
 
   return {
@@ -623,6 +662,7 @@ export function computeItemGeometry(input: ItemGeometryInputs, cylinderRate: num
     cylinderWidth,
     cylinderCircumference,
     costPerCylinder,
+    cylindersCharged,
     totalCylinderCost,
   };
 }

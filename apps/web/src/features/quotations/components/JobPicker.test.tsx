@@ -34,14 +34,23 @@ function setup(lines: Line[], jobs: CustomerJob[] = JOBS) {
     onRename: vi.fn(),
     onRemove: vi.fn(),
   };
-  render(
+  const view = render(
     <JobPicker
       jobs={jobs}
       lines={lines.map((line) => ({ ownCylinders: false, ...line }))}
       {...handlers}
     />,
   );
-  return handlers;
+  /** Re-renders with a different set of lines, as adding one does. */
+  const withLines = (next: Line[]) =>
+    view.rerender(
+      <JobPicker
+        jobs={jobs}
+        lines={next.map((line) => ({ ownCylinders: false, ...line }))}
+        {...handlers}
+      />,
+    );
+  return { ...handlers, withLines };
 }
 
 describe('adding a job to the quotation', () => {
@@ -191,5 +200,50 @@ describe('the jobs already on it', () => {
   it('asks for the first one rather than announcing there are none', () => {
     setup([], []);
     expect(screen.getByPlaceholderText('What this quotation is for')).toBeTruthy();
+  });
+});
+
+/*
+ * **The field must survive its first chip.**
+ *
+ * The chip box used to appear only once there was a chip in it, so adding the
+ * first job moved the input into a new parent — React treated that as a
+ * different element, unmounted the old one and mounted a new one, and the
+ * focus went with it. The office typed the second job name into nothing and
+ * reported that the picker "won't allow" more than one.
+ *
+ * Asserting on the DOM node rather than on `document.activeElement`, because
+ * the node surviving is the thing that keeps the caret: jsdom will happily
+ * report focus on an element that a real browser has just replaced.
+ */
+describe('typing one job after another', () => {
+  it('keeps the caret in the box when the first chip appears', () => {
+    const { withLines } = setup([]);
+    const box = document.getElementById('addJob') as HTMLInputElement;
+    box.focus();
+    expect(document.activeElement).toBe(box);
+
+    withLines([{ jobName: 'Sagar Masala 200g', jobId: null, repeat: false }]);
+
+    /* The same node, still focused. A remount would give a new node and send
+       the caret to the body, which is what happened: the office typed the
+       second job name into nothing. */
+    expect(document.getElementById('addJob')).toBe(box);
+    expect(document.activeElement).toBe(box);
+  });
+
+  it('keeps it across every later chip too', () => {
+    const { withLines } = setup([{ jobName: 'One', jobId: null, repeat: false }]);
+    const before = document.getElementById('addJob');
+
+    withLines([
+      { jobName: 'One', jobId: null, repeat: false },
+      { jobName: 'Two', jobId: null, repeat: false },
+      { jobName: 'Three', jobId: null, repeat: false },
+      { jobName: 'Four', jobId: null, repeat: false },
+    ]);
+
+    expect(document.getElementById('addJob')).toBe(before);
+    expect(screen.getAllByRole('button', { name: /^Remove / })).toHaveLength(4);
   });
 });

@@ -100,6 +100,7 @@ export function itemFormValues(
     repeatHeight: item.repeatHeight,
     cylinderCount: item.cylinderCount,
     transportCost: item.transportCost,
+    sharedCylinders: item.sharedCylinders,
     chargeCylinders: item.chargeCylinders,
     customerCylinders: item.customerCylinders,
     repairCylinders: item.repairCylinders,
