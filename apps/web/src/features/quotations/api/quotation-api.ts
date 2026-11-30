@@ -178,9 +178,18 @@ export function fetchQuotationPdf(id: string) {
   return requestBlob({ url: `/quotations/${id}/pdf`, method: 'GET' });
 }
 
-/** Falls back to a readable name when the server sends no Content-Disposition. */
-export function quotationPdfName(filename: string | null, number: number | string): string {
-  return filename ?? `Quotation_${number}.pdf`;
+/**
+ * Falls back to a readable name when the server sends no Content-Disposition —
+ * the same shape the server uses: the company, then the quotation number.
+ */
+export function quotationPdfName(
+  filename: string | null,
+  number: number | string,
+  customerName = '',
+): string {
+  if (filename) return filename;
+  const company = customerName.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  return `${company || 'Customer'}_Quotation_${number}.pdf`;
 }
 
 /**

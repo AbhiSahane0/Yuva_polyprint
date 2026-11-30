@@ -12,7 +12,7 @@ import { QUOTATION_STATUS_LABELS } from '@yuva/shared';
 import * as quotationService from './quotation.service.js';
 import * as share from './quotation-share.service.js';
 import { issueLink, listLinks } from './quotation-link-store.js';
-import { renderQuotationPdf } from './quotation-pdf.js';
+import { quotationFileName, renderQuotationPdf } from './quotation-pdf.js';
 
 export async function list(req: Request, res: Response) {
   const query = req.query as unknown as ListQuotationsQuery;
@@ -55,13 +55,7 @@ export async function pdf(req: Request, res: Response) {
   const quotation = await quotationService.getQuotationById(req.params.id as string);
   const file = await renderQuotationPdf(quotation);
 
-  const safeName = quotation.customerName.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '');
-  sendPdf(
-    res,
-    file,
-    `Quotation_${quotation.number}_${safeName || 'Customer'}.pdf`,
-    req.query.inline === '1',
-  );
+  sendPdf(res, file, quotationFileName(quotation), req.query.inline === '1');
 }
 
 /** Emails the quotation, with the PDF attached. */

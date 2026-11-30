@@ -519,7 +519,7 @@ function RowActions({
     setDownloading(true);
     try {
       const { blob, filename } = await fetchQuotationPdf(quotation.id);
-      saveBlob(blob, quotationPdfName(filename, quotation.number));
+      saveBlob(blob, quotationPdfName(filename, quotation.number, quotation.customerName));
     } catch (error) {
       toast.error(
         error instanceof ApiClientError ? error.message : 'Could not prepare the document.',

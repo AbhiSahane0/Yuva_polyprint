@@ -133,7 +133,7 @@ export function QuotationPreview({
 
   function onDownload() {
     if (!blob || !data) return;
-    saveBlob(blob, quotationPdfName(filename, data.number));
+    saveBlob(blob, quotationPdfName(filename, data.number, data.customerName));
   }
 
   function onOpenInTab() {

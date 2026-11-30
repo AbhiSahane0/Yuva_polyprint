@@ -8,6 +8,7 @@ import { Logo } from '@/components/ui/Logo';
 import { Spinner } from '@/components/ui/Spinner';
 import { ApiClientError } from '@/lib/api-client';
 import { saveBlob } from '@/lib/download';
+import { quotationPdfName } from '@/features/quotations/api/quotation-api';
 import {
   fetchPublicQuotationPdf,
   usePublicQuotation,
@@ -119,7 +120,7 @@ function QuotationBody({
     setDownloading(true);
     try {
       const { blob, filename } = await fetchPublicQuotationPdf(token);
-      saveBlob(blob, filename ?? `Quotation_${quotation.number}.pdf`);
+      saveBlob(blob, quotationPdfName(filename, quotation.number, quotation.customerName));
     } finally {
       setDownloading(false);
     }

@@ -128,7 +128,8 @@ describe('the rate column', () => {
   it('leads with pouches and the rate each on a pouch sold by the piece', () => {
     const html = renderQuotationHtml(document(line({})));
 
-    expect(html).toContain('21,565 pouches<span class="sub">500.00 kg</span>');
+    /* The order reads like every other line: the weight, then the pouches. */
+    expect(html).toContain('500.00 kg<span class="sub">21,565 pouches</span>');
     expect(html).toContain('Rs. 6.5208<span class="unit">/pouch</span>');
     expect(html).toContain('Rs. 281.24 a kg');
     expect(html).toContain('<th>Rate</th>');
