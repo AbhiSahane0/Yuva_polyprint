@@ -3,7 +3,7 @@ import type { RespondToQuotationInput } from '@yuva/shared';
 import { ok, pdf as sendPdf } from '../../utils/api-response.js';
 import * as share from './quotation-share.service.js';
 import * as quotationService from './quotation.service.js';
-import { renderQuotationPdf } from './quotation-pdf.js';
+import { quotationFileName, renderQuotationPdf } from './quotation-pdf.js';
 
 /**
  * **The endpoints a customer reaches, holding nothing but a link.**
@@ -34,13 +34,7 @@ export async function pdf(req: Request, res: Response) {
   const quotation = await quotationService.getQuotationById(id);
   const file = await renderQuotationPdf(quotation);
 
-  const safeName = quotation.customerName.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '');
-  sendPdf(
-    res,
-    file,
-    `Quotation_${quotation.number}_${safeName || 'Customer'}.pdf`,
-    req.query.inline === '1',
-  );
+  sendPdf(res, file, quotationFileName(quotation), req.query.inline === '1');
 }
 
 /**

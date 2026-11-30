@@ -43,7 +43,7 @@ import { nextJobCode } from '../customers/customer.service.js';
 import { jobDataFromQuotationItem } from './quotation-job.js';
 import { env } from '../../config/env.js';
 import { sendEmail } from '../../lib/mailer.js';
-import { renderQuotationPdf } from './quotation-pdf.js';
+import { quotationFileName, renderQuotationPdf } from './quotation-pdf.js';
 import { buildQuotationEmail } from './quotation-email.js';
 import { linkForSending, revokeLinksFor } from './quotation-link-store.js';
 import { quotationTemplateVariables, quotationWhatsApp } from './quotation-notify.js';
@@ -1571,8 +1571,7 @@ export async function sendQuotationEmail(
   const acceptUrl = await linkForSending(id, sentBy);
   const { html, text } = buildQuotationEmail(quotation, input.message, acceptUrl);
 
-  const safeCustomer = quotation.customerName.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '');
-  const filename = `Quotation_${quotation.number}_${safeCustomer || 'Customer'}.pdf`;
+  const filename = quotationFileName(quotation);
 
   const providerId = await sendEmail({
     to: input.to,

@@ -3,7 +3,6 @@ import { getInterFontFaces, getQuotationAssets } from './quotation-assets.js';
 import { BASE_CSS, COMPANY, mark, paymentQr } from './quotation-letterhead.js';
 import {
   chargesCylinders,
-  coloursOf,
   esc,
   phone,
   quantityOf,
@@ -157,10 +156,11 @@ function clientSignatureBox(signature: ClientSignature | null = null): string {
         .join(' · ')
     : '';
 
-  return `<div class="client card" data-signature-slot="client">
-      <div class="eyebrow">Client e-signature</div>
+  return `<div class="client" data-signature-slot="client">
       <div class="slot">${body}</div>
-      <div class="hint">${note}</div>
+      <div class="line"></div>
+      <div class="label">Customer Signature</div>
+      ${note ? `<div class="hint">${note}</div>` : ''}
     </div>`;
 }
 
@@ -267,22 +267,20 @@ export function renderQuotationHtml(quotation: Quotation): string {
             : formatRs(q?.costPerPouch ?? amount / count, 2);
       totalKg += kg;
 
-      const colours =
-        coloursOf(item) || `${item.cylinderCount} colour${item.cylinderCount === 1 ? '' : 's'}`;
-      const cylinderNote =
+      /* What the cylinders cost on this line, or that the works already holds them. */
+      const printing =
         item.chargeCylinders && item.totalCylinderCost > 0
-          ? `${item.cylinderCount} cylinder${item.cylinderCount === 1 ? '' : 's'} at ${formatRs(
+          ? `<b>${item.cylinderCount} cylinder${item.cylinderCount === 1 ? '' : 's'} at <span class="num">${formatRs(
               item.costPerCylinder,
-            )}`
+            )}</span> each</b><span class="cyl-total">Total cylinder cost = <b class="num">${formatRs(
+              item.totalCylinderCost,
+            )}</b></span>`
           : 'Cylinder in house';
 
-      /* A pouch sold by the piece leads with the pieces; anything else with the weight. */
-      const order =
-        byPouch && count > 0
-          ? `${formatNumber(count)} pouches<span class="sub">${formatNumber(kg, 2)} kg</span>`
-          : `${formatNumber(kg, 2)} kg${
-              isPouch ? `<span class="sub">${formatNumber(count)} pouches</span>` : ''
-            }`;
+      /* Every line reads the same way: the weight, with the pouches under it. */
+      const order = `${formatNumber(kg, 2)} kg${
+        isPouch ? `<span class="sub">${formatNumber(count)} pouches</span>` : ''
+      }`;
       const perKg = formatRs(q?.ratePerKg ?? 0, 2);
       const rate =
         byPouch && each
@@ -303,7 +301,7 @@ export function renderQuotationHtml(quotation: Quotation): string {
               structureOf(item),
             )} · ${formatNumber(item.micron, 0)} micron</span>
           </td>
-          <td class="print">${esc(colours)}<span class="sub">${esc(cylinderNote)}</span></td>
+          <td class="print">${printing}</td>
           <td class="order num">${order}</td>
           <td class="rate num">${rate}</td>
           <td class="amt num">${formatRs(amount)}</td>
@@ -315,13 +313,14 @@ export function renderQuotationHtml(quotation: Quotation): string {
 
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8" />
-<title>Quotation ${quotation.number}</title>
+<title>${esc(quotation.customerName)} - Quotation ${quotation.number}</title>
 <style>
 ${BASE_CSS}
 ${getInterFontFaces()}
 
   /* --- the quotation's own page, type and colours ------------------------ */
-  @page { size: A4 portrait; margin: 9mm 8mm 8mm; }
+  /* 30mm on the left, clear of the punch holes when the copy is filed. */
+  @page { size: A4 portrait; margin: 9mm 8mm 8mm 30mm; }
   :root {
     --rule: #C9CCDA;
     --label: #8A8EA3;
@@ -333,7 +332,7 @@ ${getInterFontFaces()}
     --gap: ${spacing.gap}px;
     --row-pad: ${spacing.rowPad}mm;
   }
-  @media screen { .sheet { padding: 9mm 8mm; } }
+  @media screen { .sheet { padding: 9mm 8mm 9mm 30mm; } }
 
   body { font-family: 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif;
          font-size: 7.8pt; line-height: 1.45; color: var(--ink); }
@@ -352,14 +351,15 @@ ${getInterFontFaces()}
   .section { margin-top: var(--gap); }
 
   /* --- letterhead -------------------------------------------------------- */
-  .top { display: flex; align-items: center; gap: 6mm; }
-  .top .who { flex: 1; text-align: right; font-size: 7.2pt; color: var(--body);
+  .top { display: flex; align-items: center; gap: 4mm; }
+  .top .who { flex: 1; min-width: 0; text-align: right; font-size: 7.2pt; color: var(--body);
               line-height: 1.9; }
   .top .who b { display: block; font-size: 10.2pt; color: var(--ink); font-weight: 700;
+                text-transform: uppercase;
                 line-height: 1.5; margin-bottom: .6mm; }
   .top .who span { display: block; }
   /* Clear of the contact block on its left, however long a line runs. */
-  .top .iso { flex: none; padding-left: 5mm; }
+  .top .iso { flex: none; padding-left: 4mm; }
 
   /* The four tiles of the mark, in the widths they are printed at. */
   .band { display: flex; height: 1mm; margin-top: 3.5mm; }
@@ -432,6 +432,9 @@ ${getInterFontFaces()}
   .schedule .rate { font-weight: 700; color: var(--ink); }
   .schedule .rate .unit { font-size: 6.4pt; font-weight: 600; }
   .schedule .amt { font-weight: 700; }
+  /* The weight ordered, bold like the rate and amount beside it; the pouches stay quiet. */
+  .schedule .order { font-weight: 700; }
+  .schedule .print .cyl-total { display: block; margin-top: .6mm; font-size: 7.2pt; }
   /* Every second line is a smaller fact about the one above it, in the same
      quiet grey as the notes. */
   .schedule .sub { display: block; font-size: 6.8pt; color: var(--label);
@@ -465,12 +468,12 @@ ${getInterFontFaces()}
    * The payment row and the close travel together: if they do not both fit
    * under the terms, both go over, so the close never sits alone on a page.
    */
-  .pay { display: flex; gap: 4.5mm; align-items: flex-start; break-inside: avoid;
+  .pay { display: flex; gap: 3.5mm; align-items: flex-start; break-inside: avoid;
          border-top: 1px solid var(--rule); padding-top: 2.4mm; }
   .pay .bank { flex: 1; min-width: 0; }
   .pay .rows { margin: 2.4mm 0 0; }
   .pay .row { display: flex; gap: 2.5mm; margin-bottom: 1.3mm; }
-  .pay .row dt { flex: none; width: 19mm; font-size: 7pt; color: var(--label); }
+  .pay .row dt { flex: none; width: 17.5mm; white-space: nowrap; font-size: 7pt; color: var(--label); }
   .pay .row dd { margin: 0; font-size: 7pt; color: var(--ink); font-weight: 400; }
 
   .pay .scan { flex: none; text-align: center; }
@@ -479,17 +482,19 @@ ${getInterFontFaces()}
   .pay .scan .caption { display: block; font-size: 5.8pt; letter-spacing: .1em;
                         text-transform: uppercase; color: var(--label); margin-top: 1.2mm; }
 
-  .pay .client { flex: none; width: 44mm; padding: 2.4mm 3mm 2.2mm;
-                 display: flex; flex-direction: column; }
-  .pay .client .eyebrow { color: var(--body); font-weight: 600; }
-  .pay .client .slot { height: 14mm; display: flex; align-items: center;
+  /* Room to sign above a line, named underneath — the same shape as the
+     proprietor's beside it. */
+  .pay .client { flex: none; width: 32mm; text-align: center; }
+  .pay .client .slot { height: 12mm; display: flex; align-items: flex-end;
                        justify-content: center; }
+  .pay .client .line { border-top: 0.75pt solid var(--ink); margin: 1mm 0 1.4mm; }
+  .pay .client .label { font-size: 6.8pt; color: var(--body); font-weight: 600; }
   .pay .client .client-sig { max-width: 100%; max-height: 100%; }
   .pay .client .hint { border-top: 1px dashed var(--rule); padding-top: 1mm;
                        font-size: 6.4pt; color: var(--label); font-style: italic;
                        text-align: center; }
 
-  .pay .sign { flex: none; width: 40mm; text-align: center; padding-top: 0; }
+  .pay .sign { flex: none; width: 36mm; text-align: center; padding-top: 0; }
   /* The proprietor's signature when it is on file, else room to sign by hand. */
   .pay .sign .space { height: 12mm; display: flex; align-items: flex-end; justify-content: center; }
   .pay .sign .space img { max-height: 100%; max-width: 100%; }
@@ -525,7 +530,7 @@ ${getInterFontFaces()}
 <div class="sheet">
 
   <header class="top">
-    ${mark('logo', compact ? 22 : 24)}
+    ${mark('logo', compact ? 20 : 22)}
     <div class="who">
       <b>${COMPANY.name} ${esc(COMPANY.subtitle)}</b>
       <span>${esc(COMPANY.address)}</span>
@@ -634,7 +639,7 @@ ${getInterFontFaces()}
   </section>
 
   <div class="close section">
-    <div class="motto">&ldquo;Your Trust. Our Commitment. Together, We Grow.&rdquo;</div>
+    <div class="motto">&ldquo;Your Trust. Our Commitment. Excellence in Every Print.&rdquo;</div>
     <div class="thanks">
       Thank you for choosing Yuva Polyprint.<br />
       We look forward to growing together and delivering excellence in every package.
