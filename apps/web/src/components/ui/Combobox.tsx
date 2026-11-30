@@ -72,6 +72,14 @@ interface ComboboxProps {
    * answers sit in the control itself as chips, so the field stays one control
    * high however many there are — a list underneath grows down the page and
    * pushes everything after it out of sight.
+   *
+   * **Passing it at all puts this field in chip mode, including when there is
+   * nothing to show yet.** The structure must not depend on how many chips
+   * there are: when the box appeared only once the first chip did, the input
+   * moved into a new parent, React unmounted and remounted it, and the field
+   * lost focus the instant the first job was added. The office typed the
+   * second name into nothing. So an empty array means an empty chip box, and
+   * `undefined` means a plain field.
    */
   chips?: ReactNode;
   /**
@@ -163,6 +171,9 @@ export function Combobox({
     }
   }
 
+  /* The prop being given, not the prop having anything in it. See `chips`. */
+  const chipMode = chips !== undefined;
+
   const field = (
     <input
       {...registration}
@@ -192,10 +203,13 @@ export function Combobox({
       className={
         /* With chips the border belongs to the box around them, and the input
            is the bare space left over at the end of the row. */
-        chips
+        chipMode
           ? cn(
+              /* px-1.5 + the box's px-2 comes to the px-3.5 a plain control
+                 has, so the caret sits where the caret always sits and an
+                 empty chip box is indistinguishable from a normal field. */
               'text-ink-900 placeholder:text-ink-400 min-w-[8rem] flex-1 bg-transparent',
-              'py-1 text-[15px] focus:outline-none',
+              'px-1.5 py-1 text-[15px] focus:outline-none',
             )
           : cn(
               'w-full rounded-[var(--radius-md)] border bg-white px-3.5 py-2.5 text-[15px]',
@@ -210,11 +224,13 @@ export function Combobox({
 
   return (
     <div ref={wrapperRef} className="relative">
-      {chips ? (
+      {chipMode ? (
         <div
           className={cn(
             'flex w-full flex-wrap items-center gap-1.5 rounded-[var(--radius-md)] border',
-            'bg-white px-2 py-1.5',
+            /* The height of a plain control, so a field with no chips in it
+               does not sit a few pixels shorter than its neighbours. */
+            'min-h-[2.875rem] bg-white px-2 py-1.5',
             'focus-within:ring-brand-600/30 focus-within:border-brand-600 focus-within:ring-2',
             showChevron && 'pr-9',
             invalid ? 'border-danger-500' : 'border-ink-200',
@@ -237,7 +253,7 @@ export function Combobox({
             'text-ink-400 hover:text-ink-700 absolute right-2 cursor-pointer rounded p-1',
             /* A chip box is as tall as its rows, so the chevron stays level
                with the first one rather than drifting down the middle. */
-            chips ? 'top-1.5' : 'top-1/2 -translate-y-1/2',
+            chipMode ? 'top-1.5' : 'top-1/2 -translate-y-1/2',
           )}
         >
           <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} />

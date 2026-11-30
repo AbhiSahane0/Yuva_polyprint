@@ -68,6 +68,7 @@ export const BLANK_DESIGN = {
      see `JobCard`. Empty here because this constant cannot know them. */
   colours: [] as JobColour[],
   transportCost: 0,
+  sharedCylinders: 0,
   chargeCylinders: true,
   /* The works cuts its own sets unless the office says otherwise. */
   customerCylinders: false,
@@ -273,4 +274,34 @@ export function nameJob(
 
   if (linkedJobId) applySavedJob(setValue, index, null, name);
   else setValue(`items.${index}.jobName`, name, { shouldDirty: true });
+}
+
+/**
+ * **The same job again, ready to be priced as a variant.**
+ *
+ * A works quoting four sizes of one pack fills in the structure, the plies,
+ * the colours and the cylinder figures four times over, changing two numbers
+ * each time. This takes a line whole so the office only changes what differs.
+ *
+ * Three things are deliberately not carried across, and each has cost money
+ * in some system or other:
+ *
+ * - **`id`** — the stored row's own key. Left on, the save would write both
+ *   lines over the same row and one of the two jobs would vanish.
+ * - **`jobId`** — the design this line came from. A 500gm pack copied to make
+ *   the 1kg is a *different* design needing its own cylinders; left linked,
+ *   the copy would be quoted as a repeat of the original, which means free
+ *   cylinders on a set nobody has cut.
+ * - **`chargeCylinders`** — for the same reason. A copy starts out paying for
+ *   its own set. Where it genuinely shares cylinders with the original, that
+ *   is what `sharedCylinders` is for, and that one IS carried across, because
+ *   a copy of a line sharing four cylinders almost certainly shares them too.
+ */
+export function copyOfJob(source: Record<string, unknown>): Record<string, unknown> {
+  const copy = structuredClone({ ...source });
+  delete copy.id;
+  copy.jobId = null;
+  copy.chargeCylinders = true;
+  copy.jobName = `${String(source.jobName ?? '').trim() || 'Job'} (copy)`;
+  return copy;
 }
