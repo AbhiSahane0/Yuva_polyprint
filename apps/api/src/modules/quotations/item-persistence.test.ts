@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { computeItemGeometry } from '@yuva/shared';
+import { Prisma } from '../../generated/prisma/client.js';
+import { storedGeometry } from './quotation.service.js';
 
 /**
  * Every column of a quotation line has to be written by every path that writes
@@ -75,11 +78,58 @@ describe('every path that writes a quotation line', () => {
      * freshly priced one. Either is fine — leaving them out is not.
      */
     for (const [index, block] of blocks.entries()) {
-      const spread = /\.\.\.entry\.geometry/.test(block);
+      const spread = /\.\.\.storedGeometry\(entry\.geometry\)/.test(block);
       const named = ['filmWidthMm', 'filmHeightMm', 'pouchesPerKg', 'cylinderWidth'].every(
         (field) => block.includes(`${field}:`),
       );
       expect(spread || named, `write path ${index + 1} carries neither`).toBe(true);
+    }
+  });
+
+  it('never spreads the raw geometry, which carries figures that have no column', () => {
+    /*
+     * `cylindersCharged` was added to the engine for the screen and the
+     * document. Spread straight into `quotationItem.create`, it made Prisma
+     * refuse every new quotation with "Invalid `tx.quotationItem.create()`",
+     * and the compiler said nothing because a spread is not excess-checked.
+     */
+    for (const [index, block] of blocks.entries()) {
+      expect(block, `write path ${index + 1} spreads entry.geometry`).not.toMatch(
+        /\.\.\.entry\.geometry\b/,
+      );
+    }
+  });
+});
+
+describe('the stored geometry', () => {
+  const geometry = computeItemGeometry(
+    {
+      layerCount: 3,
+      micron: 90,
+      gsm: 95,
+      widthMm: 200,
+      heightMm: 300,
+      repeatWidth: 2,
+      repeatHeight: 2,
+      cylinderCount: 6,
+      chargeCylinders: true,
+      sharedCylinders: 4,
+    },
+    1000,
+  );
+
+  it('writes only keys that are columns of a quotation line', () => {
+    const columns = new Set(Object.keys(Prisma.QuotationItemScalarFieldEnum));
+    for (const key of Object.keys(storedGeometry(geometry))) {
+      expect(columns.has(key), `${key} is not a quotation_items column`).toBe(true);
+    }
+  });
+
+  it('writes every geometry figure that does have a column', () => {
+    const columns = new Set(Object.keys(Prisma.QuotationItemScalarFieldEnum));
+    const stored = Object.keys(storedGeometry(geometry));
+    for (const key of Object.keys(geometry).filter((k) => columns.has(k))) {
+      expect(stored, `${key} has a column but is not stored`).toContain(key);
     }
   });
 });
