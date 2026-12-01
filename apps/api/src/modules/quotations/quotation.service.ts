@@ -571,6 +571,28 @@ function isQuotationNumberClash(error: unknown): boolean {
   return candidates.some((c) => (Array.isArray(c) ? c.includes('number') : c === 'number'));
 }
 
+/**
+ * The computed geometry a quotation line stores, named column by column.
+ *
+ * Not a spread of the whole result: `computeItemGeometry` also reports figures
+ * that exist only for the screen and the document, such as `cylindersCharged`,
+ * and Prisma refuses any key that has no column. TypeScript does not catch an
+ * extra key arriving through a spread, so a figure added to the engine for
+ * display would break every save. Listing the columns here keeps it out.
+ */
+export function storedGeometry(geometry: ReturnType<typeof computeItemGeometry>) {
+  return {
+    micron: geometry.micron,
+    filmWidthMm: geometry.filmWidthMm,
+    filmHeightMm: geometry.filmHeightMm,
+    pouchesPerKg: geometry.pouchesPerKg,
+    cylinderWidth: geometry.cylinderWidth,
+    cylinderCircumference: geometry.cylinderCircumference,
+    costPerCylinder: geometry.costPerCylinder,
+    totalCylinderCost: geometry.totalCylinderCost,
+  };
+}
+
 async function nextQuotationNumber(tx: Prisma.TransactionClient): Promise<number> {
   const [latest, settings] = await Promise.all([
     tx.quotation.findFirst({ orderBy: { number: 'desc' }, select: { number: true } }),
@@ -842,7 +864,7 @@ export async function createQuotation(input: CreateQuotationInput): Promise<Quot
                 ),
               },
               // micron, pouchesPerKg and the four cylinder figures.
-              ...entry.geometry,
+              ...storedGeometry(entry.geometry),
               materialCostPerKg: entry.material.costPerKg,
               compositeGsm: entry.material.compositeGsm,
 
@@ -1198,7 +1220,7 @@ export async function updateQuotation(id: string, input: UpdateQuotationInput): 
               }),
             ),
           },
-          ...entry.geometry,
+          ...storedGeometry(entry.geometry),
           materialCostPerKg: entry.material.costPerKg,
           compositeGsm: entry.material.compositeGsm,
 
