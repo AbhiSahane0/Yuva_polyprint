@@ -513,6 +513,24 @@ export default function QuotationFormPage() {
     toast.success('Job copied — change what differs');
   }
 
+  /**
+   * The lines whose repeats the office has typed for itself.
+   *
+   * **Held here, not in the card, because the card does not live long
+   * enough.** The Jobs step renders only while it is the step on screen, so
+   * every job card unmounts the moment Next is pressed — and a decision kept
+   * in the card's own state went with it. Coming back, the suggestion saw a
+   * line nobody had decided and wrote over the figure the office had typed:
+   * ups of 4 became ups of 2 again, which is a different cylinder, a
+   * different size and a different price.
+   *
+   * Keyed by the field array's own id rather than by position, so inserting
+   * or removing a line above does not hand one line's decision to another.
+   * A ref rather than state: nothing on screen depends on it changing, and a
+   * re-render for every typed digit is a re-render of the whole step.
+   */
+  const repeatsTaken = useRef(new Set<string>());
+
   function renameJob(index: number, name: string) {
     nameJob(setValue, index, customerJobs, name, jobLines[index]?.jobId ?? null);
   }
@@ -1679,6 +1697,8 @@ export default function QuotationFormPage() {
                 canRemove={items.fields.length > 1}
                 onRemove={() => items.remove(index)}
                 onDuplicate={() => duplicateJob(index)}
+                fieldId={field.id}
+                takenRepeats={repeatsTaken.current}
                 costingOverrides={{
                   marginPercent: numOrNull(watched.marginPercent),
                   transportPerKg: numOrNull(watched.transportPerKg),
@@ -1872,6 +1892,8 @@ function JobCard({
   canRemove,
   onRemove,
   onDuplicate,
+  fieldId,
+  takenRepeats,
   costingOverrides,
   selectedQuantity,
   onSelectQuantity,
@@ -1904,6 +1926,10 @@ function JobCard({
   canRemove: boolean;
   onRemove: () => void;
   onDuplicate: () => void;
+  /** This line's stable id, which survives the card being unmounted. */
+  fieldId: string;
+  /** The lines whose repeats the office has taken over. See the page. */
+  takenRepeats: Set<string>;
   /** Quotation-wide costing the office has overridden; blank follows the works'. */
   costingOverrides: RateCostingOverrides;
   /** Quotation-wide: which quantity the customer is quoted, 1-based. */
@@ -1916,15 +1942,32 @@ function JobCard({
   /*
    * Whether the office has taken the repeats over.
    *
-   * Held here rather than in the form, because it is about how this screen is
-   * being used and not about the quotation: a saved document records the
-   * repeats it was priced with, and nothing about who typed them.
+   * Not in the form, because it is about how this screen is being used and
+   * not about the quotation: a saved document records the repeats it was
+   * priced with, and nothing about who typed them.
    *
-   * Once set it stays set for the life of the card. Suggesting again after
-   * someone has decided would quietly undo their decision the next time the
-   * size is touched, which is worse than not suggesting at all.
+   * Kept in the page's own set as well as here, because **the card does not
+   * live as long as the decision does**. Leaving the Jobs step unmounts it,
+   * and when it came back the suggestion wrote over a typed ups of 4 with
+   * its own 2 — a different cylinder at a different price, changed by
+   * pressing Next.
+   *
+   * It starts taken for a line that already carries a repeat on an existing
+   * quotation. Those figures are what the document was priced with; working
+   * them out again from the size on screen would reprice a quotation by
+   * opening it. A line added to that same quotation still gets its
+   * suggestion, because it has no repeat yet to respect.
    */
-  const [repeatsTaken, setRepeatsTaken] = useState(false);
+  const [repeatsTaken, setRepeatsTakenHere] = useState(
+    () => takenRepeats.has(fieldId) || (isEdit && num(item?.repeatWidth) > 0),
+  );
+
+  /** Remembers the decision past this card's own lifetime. */
+  const setRepeatsTaken = (taken: boolean) => {
+    if (taken) takenRepeats.add(fieldId);
+    else takenRepeats.delete(fieldId);
+    setRepeatsTakenHere(taken);
+  };
 
   /** The inks the works can price, and what a colour chip costs from them. */
   const inkOptions = useMemo(

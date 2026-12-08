@@ -98,20 +98,25 @@ export function soldByThePouch(item: Pick<QuotationItem, 'jobKind' | 'pouchType'
 }
 
 /**
- * The rate per pouch, to as few decimals as still multiply back to the line.
+ * The rate per pouch, in whole rupees.
  *
- * Two places where that is exact (a rate the office typed per pouch), up to
- * four where it is not — "Rs. 5.69" against 21,000 pouches is Rs. 97 away from
- * the line total, and a customer who checks the sum should find it adds up.
+ * **The works asked for every figure on the document rounded, and this is the
+ * one where that costs something.** It used to print as few decimals as still
+ * multiplied back to the line — two where the office had typed the rate, up to
+ * four where it had not — so a customer checking the arithmetic found it added
+ * up. Rounded, it no longer does: Rs. 1.3416 across 70,000 pouches prints as
+ * Rs. 1 against a line of Rs. 93,915. That is the works' decision and this is
+ * where to come back to if it ever needs undoing.
+ *
+ * A rate under a rupee is the exception, and not a matter of taste: rounded it
+ * is "Rs. 0 a pouch", which is not a price, not a number the customer can do
+ * anything with, and reads as a fault in the document rather than a figure. A
+ * sub-rupee rate keeps two places.
  */
 export function pouchRate(total: number, pouches: number): string {
   if (!(pouches > 0) || !(total > 0)) return '';
   const exact = total / pouches;
-  for (const places of [2, 3, 4]) {
-    const shown = Number(exact.toFixed(places));
-    if (Math.abs(shown * pouches - total) < 1) return formatRs(shown, places);
-  }
-  return formatRs(exact, 4);
+  return exact < 1 ? formatRs(exact, 2) : formatRs(exact, 0);
 }
 
 /**
@@ -264,7 +269,11 @@ export function renderQuotationHtml(quotation: Quotation): string {
           ? ''
           : byPouch
             ? pouchRate(amount, count)
-            : formatRs(q?.costPerPouch ?? amount / count, 2);
+            : /* Whole rupees, and the same sub-rupee exception: see `pouchRate`. */
+              (() => {
+                const perPouch = q?.costPerPouch ?? amount / count;
+                return perPouch < 1 ? formatRs(perPouch, 2) : formatRs(perPouch, 0);
+              })();
       totalKg += kg;
 
       /* What the cylinders cost on this line, or that the works already holds them. */
@@ -278,10 +287,12 @@ export function renderQuotationHtml(quotation: Quotation): string {
           : 'Cylinder in house';
 
       /* Every line reads the same way: the weight, with the pouches under it. */
-      const order = `${formatNumber(kg, 2)} kg${
+      /* Whole kilograms and whole rupees, as the works asked. 307.23 kg was
+         a weight nobody orders and 300.00 kg was two noughts of nothing. */
+      const order = `${formatNumber(kg, 0)} kg${
         isPouch ? `<span class="sub">${formatNumber(count)} pouches</span>` : ''
       }`;
-      const perKg = formatRs(q?.ratePerKg ?? 0, 2);
+      const perKg = formatRs(q?.ratePerKg ?? 0, 0);
       const rate =
         byPouch && each
           ? `${each}<span class="unit">/pouch</span><span class="sub">${perKg} a kg</span>`
@@ -590,7 +601,7 @@ ${getInterFontFaces()}
       <tfoot>
         <tr>
           <td></td><td></td><td></td>
-          <td class="order num">${formatNumber(totalKg, Number.isInteger(totalKg) ? 0 : 2)} kg</td>
+          <td class="order num">${formatNumber(totalKg, 0)} kg</td>
           <td></td>
           <td class="amt num">${formatRs(tier?.materialSubtotal ?? 0)}</td>
         </tr>
