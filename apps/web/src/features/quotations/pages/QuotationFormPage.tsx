@@ -28,6 +28,7 @@ import {
   needsWhiteBase,
   WHITE_BASE_NAME,
   type CreateQuotationFormValues,
+  type CustomerJob,
   type CreateQuotationInput,
   type QuotationSummary,
   MAX_PAGE_SIZE,
@@ -38,6 +39,8 @@ import {
   JOB_KIND_LABELS,
   POUCH_TYPES_OFFERED,
   POUCH_TYPE_LABELS,
+  SHARED_CYLINDER_SOURCE_LABELS,
+  type SharedCylinderSource,
   type JobColour,
   type PouchType,
   type PricingBasis,
@@ -121,7 +124,14 @@ import {
 } from '@/features/costing/api/use-rate-costing';
 import { ColourFields } from '../components/ColourFields';
 import { itemFormValues } from '../lib/item-form-values';
-import { BLANK_DESIGN, copyOfJob, designValues, nameJob, setNumber } from '../lib/saved-job';
+import {
+  BLANK_DESIGN,
+  copyOfJob,
+  designValues,
+  jobOptions,
+  nameJob,
+  setNumber,
+} from '../lib/saved-job';
 import {
   CostingOverrides,
   strippedCosting,
@@ -1657,6 +1667,13 @@ export default function QuotationFormPage() {
                 customerName={watched.customerName ?? ''}
                 quotationNumber={existing?.number ?? null}
                 item={watched.items?.[index] as Partial<ItemValues> | undefined}
+                /* The customer's designs, for a line sharing an existing
+                   set, and the other lines on this document for one sharing
+                   with a job on the same page. */
+                customerJobs={customerJobs}
+                siblingJobs={jobLines
+                  .map((line, position) => ({ position, name: line.jobName }))
+                  .filter((line) => line.position !== index && line.name.trim() !== '')}
                 cost={costed[index]}
                 errors={formState.errors.items?.[index] as JobErrors | undefined}
                 canRemove={items.fields.length > 1}
@@ -1848,6 +1865,8 @@ function JobCard({
   customerName,
   quotationNumber,
   item,
+  customerJobs,
+  siblingJobs,
   cost,
   errors,
   canRemove,
@@ -1876,6 +1895,10 @@ function JobCard({
   customerName: string;
   quotationNumber: number | null;
   item: Partial<ItemValues> | undefined;
+  /** The customer's designs on record, for naming a shared set. */
+  customerJobs: CustomerJob[];
+  /** The other named lines of this quotation, by position. */
+  siblingJobs: { position: number; name: string }[];
   cost: ItemCosting | undefined;
   errors: JobErrors | undefined;
   canRemove: boolean;
@@ -2021,6 +2044,16 @@ function JobCard({
 
   /** False on a repeat order, whose cylinders already exist. */
   const charged = item?.chargeCylinders !== false;
+
+  /*
+   * How many of this line's cylinders somebody else is paying for, and who.
+   *
+   * The source only has a question to answer once there is a count: see the
+   * block that draws it, and the schema, which clears the source when the
+   * count goes back to nought so a stale answer cannot be printed.
+   */
+  const sharedCount = num(item?.sharedCylinders);
+  const sharedFrom = (item?.sharedCylindersFrom ?? 'THIS_QUOTATION') as SharedCylinderSource;
 
   /*
    * The film the cylinder actually carries — the pouch plus any gusset.
@@ -2727,7 +2760,40 @@ function JobCard({
                       <NumberInput
                         id={`items.${index}.sharedCylinders`}
                         invalid={Boolean(errors?.sharedCylinders)}
-                        {...register(`items.${index}.sharedCylinders`)}
+                        {...register(`items.${index}.sharedCylinders`, {
+                          /*
+                           * The source question appears with the count, so it
+                           * needs an answer to open on. Null matches none of
+                           * the three options and the dropdown draws blank —
+                           * which reads as a question nobody has answered
+                           * rather than one that has an obvious answer.
+                           *
+                           * The obvious answer is the other line on the page:
+                           * that is the case this box was built for. Taking
+                           * the count back to nought takes the source with
+                           * it, the same way the schema does on the server.
+                           */
+                          onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+                            const typed = Number(event.target.value);
+                            const shares = Number.isFinite(typed) && typed > 0;
+                            if (shares && !item?.sharedCylindersFrom) {
+                              setValue(`items.${index}.sharedCylindersFrom`, 'THIS_QUOTATION', {
+                                shouldDirty: true,
+                              });
+                            }
+                            if (!shares) {
+                              setValue(`items.${index}.sharedCylindersFrom`, null, {
+                                shouldDirty: true,
+                              });
+                              setValue(`items.${index}.sharedFromJobId`, null, {
+                                shouldDirty: true,
+                              });
+                              setValue(`items.${index}.sharedFromNote`, '', {
+                                shouldDirty: true,
+                              });
+                            }
+                          },
+                        })}
                       />
                     </Field>
                   </div>
@@ -2743,6 +2809,111 @@ function JobCard({
                       />
                     </Field>
                   </div>
+
+                  {/*
+                    Where the shared set comes from.
+
+                    Only once something is shared, because until then there is
+                    no question to answer and an empty dropdown is furniture.
+                    The count tells the costing what not to charge; this tells
+                    the FLOOR where to find the cylinders — a different errand
+                    for each of the three, and one the office was answering
+                    from memory on the telephone.
+                  */}
+                  {sharedCount > 0 ? (
+                    <>
+                      <div className="sm:col-span-4">
+                        <Field
+                          label={`Where ${sharedCount === 1 ? 'it comes' : 'they come'} from`}
+                          htmlFor={`items.${index}.sharedCylindersFrom`}
+                          error={errors?.sharedCylindersFrom?.message}
+                        >
+                          <Select
+                            id={`items.${index}.sharedCylindersFrom`}
+                            invalid={Boolean(errors?.sharedCylindersFrom)}
+                            {...register(`items.${index}.sharedCylindersFrom`, {
+                              /* Changing the source abandons whatever named the
+                                 old one. A design id left behind by "a design
+                                 we hold" would otherwise stay stored against a
+                                 line that now says the customer brought them. */
+                              onChange: () => {
+                                setValue(`items.${index}.sharedFromJobId`, null, {
+                                  shouldDirty: true,
+                                });
+                                setValue(`items.${index}.sharedFromNote`, '', {
+                                  shouldDirty: true,
+                                });
+                              },
+                            })}
+                          >
+                            {(
+                              Object.keys(SHARED_CYLINDER_SOURCE_LABELS) as SharedCylinderSource[]
+                            ).map((source) => (
+                              <option key={source} value={source}>
+                                {SHARED_CYLINDER_SOURCE_LABELS[source]}
+                              </option>
+                            ))}
+                          </Select>
+                        </Field>
+                      </div>
+
+                      {/* The customer's own needs no naming: it is the answer. */}
+                      {sharedFrom === 'CUSTOMER' ? null : (
+                        <div className="sm:col-span-8">
+                          <Field
+                            label={sharedFrom === 'EXISTING_JOB' ? 'Which design' : 'Which job'}
+                            htmlFor={`items.${index}.sharedFromNote`}
+                            hint={
+                              sharedFrom === 'EXISTING_JOB'
+                                ? 'Pick one we hold, or type it'
+                                : 'The job on this quotation paying for them'
+                            }
+                          >
+                            {sharedFrom === 'EXISTING_JOB' ? (
+                              <Combobox
+                                id={`items.${index}.sharedFromNote`}
+                                options={jobOptions(customerJobs)}
+                                value={(item?.sharedFromNote as string) ?? ''}
+                                placeholder="Design the set belongs to"
+                                onChange={(value) => {
+                                  setValue(`items.${index}.sharedFromNote`, value, {
+                                    shouldDirty: true,
+                                  });
+                                  /* Typed over, so the link no longer stands
+                                     for what is written. */
+                                  setValue(`items.${index}.sharedFromJobId`, null, {
+                                    shouldDirty: true,
+                                  });
+                                }}
+                                /* The row, not its text — two of this works'
+                                   designs read the same. */
+                                onPick={(name, jobId) => {
+                                  setValue(`items.${index}.sharedFromNote`, name, {
+                                    shouldDirty: true,
+                                  });
+                                  setValue(`items.${index}.sharedFromJobId`, jobId, {
+                                    shouldDirty: true,
+                                  });
+                                }}
+                              />
+                            ) : (
+                              <Select
+                                id={`items.${index}.sharedFromNote`}
+                                {...register(`items.${index}.sharedFromNote`)}
+                              >
+                                <option value="">— Choose —</option>
+                                {siblingJobs.map((sibling) => (
+                                  <option key={sibling.position} value={sibling.name}>
+                                    Job {sibling.position + 1} — {sibling.name}
+                                  </option>
+                                ))}
+                              </Select>
+                            )}
+                          </Field>
+                        </div>
+                      )}
+                    </>
+                  ) : null}
 
                   {/*
                   Who cuts them, and what they print.

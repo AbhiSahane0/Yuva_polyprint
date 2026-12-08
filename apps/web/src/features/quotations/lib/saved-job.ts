@@ -69,6 +69,9 @@ export const BLANK_DESIGN = {
   colours: [] as JobColour[],
   transportCost: 0,
   sharedCylinders: 0,
+  sharedCylindersFrom: null,
+  sharedFromJobId: null,
+  sharedFromNote: '',
   chargeCylinders: true,
   /* The works cuts its own sets unless the office says otherwise. */
   customerCylinders: false,

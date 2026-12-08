@@ -147,3 +147,130 @@ describe('what the second job is billed', () => {
     expect(after).toEqual(before);
   });
 });
+
+/**
+ * **Where a shared set comes from.**
+ *
+ * The count says the works is not cutting them, and that is all the costing
+ * needs. It is not what the floor needs: a set that is not being cut still
+ * has to be found and mounted, and "we already have those four" is a
+ * different errand depending on whether they are on another job going out
+ * this week, on a shelf here from last year, or in a box the customer is
+ * bringing on the day.
+ */
+describe('who has the shared cylinders', () => {
+  it('answers with the other line on the page unless told otherwise', () => {
+    const item = quotationItemSchema.parse({ ...LINE, sharedCylinders: 4 });
+    expect(item.sharedCylindersFrom).toBe('THIS_QUOTATION');
+  });
+
+  it('keeps the answer the office gave', () => {
+    for (const source of ['THIS_QUOTATION', 'EXISTING_JOB', 'CUSTOMER'] as const) {
+      const item = quotationItemSchema.parse({
+        ...LINE,
+        sharedCylinders: 4,
+        sharedCylindersFrom: source,
+      });
+      expect(item.sharedCylindersFrom).toBe(source);
+    }
+  });
+
+  /*
+   * A source left behind by a count taken back to nought is a note about a
+   * decision that no longer exists — and it would be printed, filed, and
+   * acted on by somebody reading the line a month later.
+   */
+  it('forgets all of it when nothing is shared after all', () => {
+    const item = quotationItemSchema.parse({
+      ...LINE,
+      sharedCylinders: 0,
+      sharedCylindersFrom: 'EXISTING_JOB',
+      sharedFromJobId: 'job-1',
+      sharedFromNote: 'Lokratna Besan 500gm',
+    });
+
+    expect(item.sharedCylinders).toBe(0);
+    expect(item.sharedCylindersFrom).toBeNull();
+    expect(item.sharedFromJobId).toBeNull();
+    expect(item.sharedFromNote).toBe('');
+  });
+
+  /*
+   * The link means "this design's set". Against any other source it is a
+   * pointer to a design that has nothing to do with the line, left behind by
+   * an earlier answer.
+   */
+  it('keeps the design link only where it stands for something', () => {
+    const held = quotationItemSchema.parse({
+      ...LINE,
+      sharedCylinders: 4,
+      sharedCylindersFrom: 'EXISTING_JOB',
+      sharedFromJobId: 'job-1',
+    });
+    expect(held.sharedFromJobId).toBe('job-1');
+
+    const brought = quotationItemSchema.parse({
+      ...LINE,
+      sharedCylinders: 4,
+      sharedCylindersFrom: 'CUSTOMER',
+      sharedFromJobId: 'job-1',
+    });
+    expect(brought.sharedFromJobId).toBeNull();
+  });
+
+  /* The words survive where the link cannot: a design the works prints and
+     has never put on record is still the true answer. */
+  it('keeps a typed name with no design behind it', () => {
+    const item = quotationItemSchema.parse({
+      ...LINE,
+      sharedCylinders: 4,
+      sharedCylindersFrom: 'EXISTING_JOB',
+      sharedFromNote: 'The old Bhadang block',
+    });
+    expect(item.sharedFromNote).toBe('The old Bhadang block');
+    expect(item.sharedFromJobId).toBeNull();
+  });
+});
+
+/**
+ * The tick is the quick path to the commonest case, and it has to write the
+ * same answer the long way round writes — or the works has two ways to say
+ * one thing and nothing stopping them disagreeing.
+ */
+describe('the whole set, by the tick', () => {
+  it('shares every cylinder, from the customer', () => {
+    const item = quotationItemSchema.parse({ ...LINE, customerCylinders: true });
+
+    expect(item.sharedCylinders).toBe(item.cylinderCount);
+    expect(item.sharedCylindersFrom).toBe('CUSTOMER');
+    expect(item.chargeCylinders).toBe(false);
+  });
+
+  it('overrules a count and a source that say something else', () => {
+    const item = quotationItemSchema.parse({
+      ...LINE,
+      customerCylinders: true,
+      sharedCylinders: 2,
+      sharedCylindersFrom: 'EXISTING_JOB',
+      sharedFromJobId: 'job-1',
+    });
+
+    expect(item.sharedCylinders).toBe(6);
+    expect(item.sharedCylindersFrom).toBe('CUSTOMER');
+    expect(item.sharedFromJobId).toBeNull();
+  });
+
+  /* Nothing charged either way, so the money cannot disagree with the words. */
+  it('bills nothing, the same as it always did', () => {
+    const item = quotationItemSchema.parse({ ...LINE, customerCylinders: true });
+    const line = computeItemGeometry(
+      {
+        ...GEOMETRY,
+        chargeCylinders: item.chargeCylinders,
+        sharedCylinders: item.sharedCylinders,
+      } as never,
+      RATE,
+    );
+    expect(line.totalCylinderCost).toBe(0);
+  });
+});
