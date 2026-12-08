@@ -32,6 +32,7 @@ import {
   type CreateQuotationInput,
   type QuotationSummary,
   MAX_PAGE_SIZE,
+  type AppSettings,
   type ItemGeometry,
   type Material,
   type MaterialCostResult,
@@ -46,6 +47,10 @@ import {
   type PricingBasis,
   computeItemGeometry,
   cylinderWarnings,
+  type CylinderLimits,
+  type CylinderWarning,
+  type MarginBands,
+  parseMarginSlabs,
   defaultJobColours,
   inkGsmFor,
   isWorkbookPouch,
@@ -252,10 +257,44 @@ function basisOf(): PricingBasis {
  */
 function cylinderWarning(
   cost: ItemCosting | undefined,
-  field: 'width' | 'circumference',
+  field: CylinderWarning['field'],
+  limits: CylinderLimits | undefined,
 ): string | undefined {
   if (!cost) return undefined;
-  return cylinderWarnings(cost.geometry).find((warning) => warning.field === field)?.message;
+  return cylinderWarnings(cost.geometry, limits).find((warning) => warning.field === field)
+    ?.message;
+}
+
+/**
+ * What the engraver can cut, as the works has it today.
+ *
+ * Undefined while the settings are still loading, which leaves the shared
+ * defaults in charge — the right answer for a second, and the same numbers
+ * the system used before any of this was editable.
+ */
+function limitsFrom(settings: AppSettings | undefined): CylinderLimits | undefined {
+  if (!settings) return undefined;
+  return {
+    faceMinMm: settings.cylinderFaceMinMm,
+    faceMaxMm: settings.cylinderFaceMaxMm,
+    circumferenceMinMm: settings.cylinderCircumferenceMinMm,
+    circumferenceMaxMm: settings.cylinderCircumferenceMaxMm,
+    mountingMm: settings.cylinderMountingMm,
+  };
+}
+
+/** The margin table the works has in force, for this quotation's own date. */
+function bandsFrom(settings: AppSettings | undefined): MarginBands | undefined {
+  if (!settings) return undefined;
+  const slabs = parseMarginSlabs(settings.marginSlabs);
+  /* An unreadable table is not half-applied: see `parseMarginSlabs`. */
+  if (!slabs) return undefined;
+  return {
+    slabs,
+    taperStepKg: settings.marginTaperStepKg,
+    taperStepPercent: settings.marginTaperStepPercent,
+    floorPercent: settings.marginFloorPercent,
+  };
 }
 
 const num = (value: unknown): number => {
@@ -961,24 +1000,29 @@ export default function QuotationFormPage() {
   /*
    * The margin this document is actually being costed at, where it has one.
    *
-   * The margin follows the VOLUME — 15% to 500 kg, 10% above — and is chosen
-   * per quantity, so a document priced at 250, 500 and 1,000 kg carries 15%,
-   * 15% and 10% and no single figure describes it. Null then, and the box says
-   * "by quantity" rather than offering one of the two.
+   * The margin follows the VOLUME — the works' table, 20% to 300 kg down to
+   * 7% past 17 tonnes — and is chosen per quantity, so a document priced at
+   * 250, 500 and 1,000 kg carries 20%, 17% and 15% and no single figure
+   * describes it. Null then, and the box says "by quantity" rather than
+   * picking one of the three.
+   *
+   * Read from the settings for this quotation's own date, so a quotation
+   * written in March carries March's table however the works edits it later.
    *
    * Quantities too small to cost do not vote: nothing is in force on a row the
-   * engine skips, and a blank box would otherwise claim the 15% band.
+   * engine skips, and a blank box would otherwise claim the top band.
    */
+  const marginBands = useMemo(() => bandsFrom(settings), [settings]);
   const marginMaster = useMemo(() => {
     const figures = (watched.items ?? [])
       .flatMap((item) => item?.quantities ?? [])
       .map((quantity) => num(quantity?.quantityKg))
       .filter((kg) => kg >= MIN_COSTABLE_KG)
-      .map((kg) => defaultMarginFor(kg));
+      .map((kg) => defaultMarginFor(kg, marginBands));
 
     if (figures.length === 0) return null;
     return figures.every((figure) => figure === figures[0]) ? (figures[0] ?? null) : null;
-  }, [watched.items]);
+  }, [watched.items, marginBands]);
 
   /*
    * The works' own four, for the section that folds them away.
@@ -2162,6 +2206,14 @@ function JobCard({
    */
   const costing = useRateCosting(costingLine, materials, costingOverrides);
 
+  /*
+   * What the engraver can cut, as the works has it on this quotation's date.
+   *
+   * Read from the same dated settings the costing uses, so the limits the
+   * screen warns against are the ones the document was priced under.
+   */
+  const cylinderLimits = limitsFrom(costing.settings);
+
   /** Which row's working is open, if any. */
   const [working, setWorking] = useState<number | null>(null);
 
@@ -2355,7 +2407,14 @@ function JobCard({
             label="Width"
             htmlFor={`items.${index}.widthMm`}
             hint="mm"
-            error={errors?.widthMm?.message}
+            /*
+              The works' own refusal, not the schema's. A pouch wider than the
+              widest cylinder face less its mounting cannot be printed however
+              many lanes it is run at — a fact nobody could see until the
+              engraver turned the job down. The typed error wins where there is
+              one: a blank box is a worse problem than a big one.
+            */
+            error={errors?.widthMm?.message ?? cylinderWarning(cost, 'actualWidth', cylinderLimits)}
           >
             <NumberInput
               id={`items.${index}.widthMm`}
@@ -2369,7 +2428,11 @@ function JobCard({
             label="Height"
             htmlFor={`items.${index}.heightMm`}
             hint="mm"
-            error={errors?.heightMm?.message}
+            /* Taller than the biggest cylinder goes round: not one repeat
+               fits, and no number of repeats makes it smaller. */
+            error={
+              errors?.heightMm?.message ?? cylinderWarning(cost, 'actualHeight', cylinderLimits)
+            }
           >
             <NumberInput
               id={`items.${index}.heightMm`}
@@ -3021,7 +3084,7 @@ function JobCard({
                     <Field
                       label="Cylinder width"
                       htmlFor={`items.${index}.cylinderWidth`}
-                      error={cylinderWarning(cost, 'width')}
+                      error={cylinderWarning(cost, 'width', cylinderLimits)}
                     >
                       <ReadOnlyValue value={formatNumber(cost?.geometry.cylinderWidth ?? 0)} />
                     </Field>
@@ -3030,7 +3093,7 @@ function JobCard({
                     <Field
                       label="Cylinder circumference"
                       htmlFor={`items.${index}.cylinderCircumference`}
-                      error={cylinderWarning(cost, 'circumference')}
+                      error={cylinderWarning(cost, 'circumference', cylinderLimits)}
                     >
                       <ReadOnlyValue
                         value={formatNumber(cost?.geometry.cylinderCircumference ?? 0)}

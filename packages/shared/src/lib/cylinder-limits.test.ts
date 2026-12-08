@@ -4,6 +4,7 @@ import {
   CYLINDER_FACE,
   MAX_CYLINDER_FACE_MM,
   cylinderWarnings,
+  type CylinderLimits,
 } from './quotation-math.js';
 
 /**
@@ -92,5 +93,94 @@ describe('cylinder limits', () => {
     expect(MAX_CYLINDER_FACE_MM).toBeGreaterThan(CYLINDER_FACE.MIN);
     expect(CYLINDER_CIRCUMFERENCE.PREFERRED).toBeGreaterThanOrEqual(CYLINDER_CIRCUMFERENCE.MIN);
     expect(CYLINDER_CIRCUMFERENCE.PREFERRED).toBeLessThanOrEqual(CYLINDER_CIRCUMFERENCE.MAX);
+  });
+});
+
+/**
+ * **The limits are the works', not this file's.**
+ *
+ * They were constants in a source file that nobody at the works could reach,
+ * and they are figures that move: a second engraver, a new press. They now
+ * come from the costing master, and the constants above are only the fallback
+ * — so what matters is that a caller handing in different numbers gets
+ * different answers.
+ */
+describe('limits the works has changed', () => {
+  const tight: CylinderLimits = {
+    faceMinMm: 500,
+    faceMaxMm: 800,
+    circumferenceMinMm: 450,
+    circumferenceMaxMm: 520,
+    mountingMm: 60,
+  };
+
+  it('judges the cylinder against the works’ own range', () => {
+    /* 900 is fine on the shipped 450–1060 and too wide on this engraver. */
+    const fine = cylinderWarnings({ cylinderWidth: 900, cylinderCircumference: 500 });
+    const wide = cylinderWarnings({ cylinderWidth: 900, cylinderCircumference: 500 }, tight);
+
+    expect(fine).toHaveLength(0);
+    expect(wide.map((w) => w.field)).toEqual(['width']);
+    expect(wide[0]?.message).toContain('500–800');
+  });
+
+  it('judges the circumference the same way', () => {
+    const warnings = cylinderWarnings({ cylinderWidth: 700, cylinderCircumference: 560 }, tight);
+    expect(warnings.map((w) => w.field)).toEqual(['circumference']);
+    expect(warnings[0]?.message).toContain('450–520');
+  });
+});
+
+/**
+ * **And the design itself, which changing the lanes cannot rescue.**
+ *
+ * The cylinder warnings are answered by running more lanes or more repeats
+ * around. These two cannot be: a pouch wider than the widest face less its
+ * mounting will not fit at one lane, let alone several, and one taller than
+ * the biggest circumference will not fit a single repeat. The job needs a
+ * different size or a different works — and it was only being found out when
+ * the engraver turned the job down.
+ */
+describe('a design too big for any cylinder', () => {
+  it('says so about the width, and says what the limit is', () => {
+    const warnings = cylinderWarnings({
+      cylinderWidth: 1000,
+      cylinderCircumference: 500,
+      filmWidthMm: 1200,
+    });
+
+    const width = warnings.find((w) => w.field === 'actualWidth');
+    /* 1060 less 80 of mounting. The arithmetic is in the message because the
+       office cannot be expected to do it from two other screens. */
+    expect(width?.message).toContain('980');
+    expect(width?.message).toContain('No number of lanes will fit it.');
+  });
+
+  it('says so about the height', () => {
+    const warnings = cylinderWarnings({
+      cylinderWidth: 700,
+      cylinderCircumference: 500,
+      filmHeightMm: 700,
+    });
+    expect(warnings.find((w) => w.field === 'actualHeight')?.message).toContain('600');
+  });
+
+  /* Measured on the FILM, not the pouch: a gusset is part of what the
+     cylinder carries, and the office does not add it up in its head. */
+  it('lets a design that fits through without comment', () => {
+    expect(
+      cylinderWarnings({
+        cylinderWidth: 720,
+        cylinderCircumference: 540,
+        filmWidthMm: 320,
+        filmHeightMm: 180,
+      }),
+    ).toHaveLength(0);
+  });
+
+  /* A caller with only the cylinder figures still gets the cylinder
+     warnings, and no invented ones about a size it never supplied. */
+  it('says nothing about a size it was not given', () => {
+    expect(cylinderWarnings({ cylinderWidth: 720, cylinderCircumference: 540 })).toHaveLength(0);
   });
 });

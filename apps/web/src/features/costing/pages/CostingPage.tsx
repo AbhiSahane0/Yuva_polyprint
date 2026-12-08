@@ -10,6 +10,9 @@ import {
   OVERHEAD_BASIS_LABELS,
   formatNumber,
   formatRs,
+  marginFloorReachedAtKg,
+  parseMarginSlabs,
+  type MarginBands,
   salaryPerMinute,
   type AppSettings,
   type CostingOverhead,
@@ -798,7 +801,24 @@ function OverheadsForm({ settings, canEdit }: { settings: AppSettings; canEdit: 
     ['cylinderMountingMm', 'Cylinder mounting, mm', 'Face beyond the web the engraver charges for'],
     ['defaultWastagePercent', 'Wastage %', 'Film spoiled setting up and running'],
     ['pouchWastagePercent', 'Wastage % on a pouch job', 'The works runs pouches at its own figure'],
-    ['defaultMarginPercent', 'Margin %', 'Added to cost, not taken off the rate'],
+    ['defaultMarginPercent', 'Margin %', 'Only where the volume table cannot decide'],
+    /*
+     * The volume table's tail. The slabs themselves are a line of text and
+     * get their own box below — three numbered fields could not hold a table
+     * the works may want four rows of next year.
+     */
+    ['marginTaperStepKg', 'Margin step, kg', 'Past the last slab, weight that buys another step'],
+    ['marginTaperStepPercent', 'Margin step %', 'How far it falls at each step'],
+    ['marginFloorPercent', 'Margin floor %', 'Never below this, however large the order'],
+    /*
+     * What the engraver can cut. They were figures in a source file that
+     * nobody at the works could reach, and they are the works' numbers: a
+     * second engraver or a new press moves them.
+     */
+    ['cylinderFaceMinMm', 'Cylinder face min, mm', 'The narrowest the engraver will cut'],
+    ['cylinderFaceMaxMm', 'Cylinder face max, mm', 'And the widest — this bounds the pouch too'],
+    ['cylinderCircumferenceMinMm', 'Circumference min, mm', 'The smallest cylinder round'],
+    ['cylinderCircumferenceMaxMm', 'Circumference max, mm', 'And the biggest — bounds the height'],
     /*
      * Both ink figures, not only the pouch one.
      *
@@ -848,6 +868,8 @@ function OverheadsForm({ settings, canEdit }: { settings: AppSettings; canEdit: 
               />
             </Field>
           ))}
+
+          <MarginTable draft={draft} set={set} canEdit={canEdit} />
 
           <BankCheck draft={draft} />
 
@@ -1055,6 +1077,77 @@ function OverheadsForm({ settings, canEdit }: { settings: AppSettings; canEdit: 
 }
 
 export { MACHINE_KINDS };
+
+/**
+ * **The margin table, which is how the works asks more of a small order.**
+ *
+ * One line of text rather than numbered fields, because the shape of the
+ * table is the works' to change: three slabs today, four next year. The field
+ * reads it back in words underneath — a table nobody can check is a table
+ * that prices quotations wrongly for a month before anyone notices, and
+ * `300:20, 500:17, 1000:15` is not something to read twice and trust.
+ *
+ * It refuses rather than guesses. Anything unreadable leaves the works' own
+ * table in force, and says so here, where it can still be put right.
+ */
+function MarginTable({
+  draft,
+  set,
+  canEdit,
+}: {
+  draft: AppSettings;
+  set: (key: keyof AppSettings, value: string | number) => void;
+  canEdit: boolean;
+}) {
+  const typed = String(draft.marginSlabs ?? '');
+  const slabs = parseMarginSlabs(typed);
+
+  const bands: MarginBands | null = slabs
+    ? {
+        slabs,
+        taperStepKg: Number(draft.marginTaperStepKg) || 0,
+        taperStepPercent: Number(draft.marginTaperStepPercent) || 0,
+        floorPercent: Number(draft.marginFloorPercent) || 0,
+      }
+    : null;
+
+  const taper = bands && bands.taperStepKg > 0 && bands.taperStepPercent > 0;
+
+  return (
+    <div className="sm:col-span-3">
+      <Field
+        label="Margin by volume"
+        htmlFor="marginSlabs"
+        hint="Weight, then the margin up to and including it"
+        error={
+          slabs ? undefined : 'Cannot read that table, so the works’ own is being used instead'
+        }
+      >
+        <Input
+          id="marginSlabs"
+          value={typed}
+          invalid={!slabs}
+          onChange={(event) => set('marginSlabs', event.target.value)}
+          disabled={!canEdit}
+          placeholder="300:20, 500:17, 1000:15"
+        />
+      </Field>
+
+      {/* Said back in words. The office checks this, not the colons. */}
+      {bands ? (
+        <p className="text-ink-500 mt-1.5 text-sm">
+          {bands.slabs
+            .map((slab) => `up to ${formatNumber(slab.upToKg)} kg → ${slab.percent}%`)
+            .join(' · ')}
+          {taper
+            ? ` · then ${bands.taperStepPercent}% less every ${formatNumber(bands.taperStepKg)} kg,` +
+              ` down to ${bands.floorPercent}% at ${formatNumber(marginFloorReachedAtKg(bands))} kg`
+            : ''}
+        </p>
+      ) : null}
+    </div>
+  );
+}
 
 /**
  * **Does a day of the works actually cover the bank?**

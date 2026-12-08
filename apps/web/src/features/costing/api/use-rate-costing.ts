@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
 import {
   defaultMarginFor,
+  type MarginBands,
+  parseMarginSlabs,
   adhesiveGsmFor,
   costRate,
   parseStationSteps,
@@ -156,6 +158,25 @@ export function useRateCosting(
 
   const rate = (name: string): number =>
     materials.find((material) => material.name === name)?.currentRate ?? 0;
+
+  /**
+   * The works' margin table, as it stood on this quotation's date.
+   *
+   * Undefined where the stored table cannot be read, which leaves the shared
+   * default in charge rather than applying half of it — see
+   * `parseMarginSlabs`.
+   */
+  const marginBands = useMemo((): MarginBands | undefined => {
+    if (!settings) return undefined;
+    const slabs = parseMarginSlabs(settings.marginSlabs);
+    if (!slabs) return undefined;
+    return {
+      slabs,
+      taperStepKg: settings.marginTaperStepKg,
+      taperStepPercent: settings.marginTaperStepPercent,
+      floorPercent: settings.marginFloorPercent,
+    };
+  }, [settings]);
 
   /** Stable across renders, so the memo below does not rerun on every keystroke. */
   const overrideKey = [
@@ -337,7 +358,7 @@ export function useRateCosting(
         adhesiveCostModel: settings.adhesiveCostModel,
       },
     };
-  }, [settings, master, line, colourKey, materials, inks, overrideKey]);
+  }, [settings, master, line, colourKey, materials, inks, overrideKey, marginBands]);
 
   /*
    * One rate per quantity, not one rate. Setting a press takes the same hour
@@ -372,9 +393,13 @@ export function useRateCosting(
                      * Chosen HERE rather than once for the document, because
                      * this is the only place that knows which quantity is being
                      * costed. A quotation priced at 250, 500 and 1,000 kg
-                     * carries 15%, 15% and 10%.
+                     * carries 20%, 17% and 15%.
+                     *
+                     * The table itself is the works', read from the dated
+                     * settings — so a quotation reprices on the table that was
+                     * in force on its own date, not on today's.
                      */
-                    marginPercent: overrides.marginPercent ?? defaultMarginFor(qty),
+                    marginPercent: overrides.marginPercent ?? defaultMarginFor(qty, marginBands),
                   },
                 })
               : null,

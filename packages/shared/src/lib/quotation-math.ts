@@ -402,12 +402,29 @@ export const CYLINDER_CIRCUMFERENCE = { MIN: 400, MAX: 600, PREFERRED: 490 } as 
  */
 export const CYLINDER_FACE = { MIN: 450, MAX: 1060 } as const;
 
-/** One cylinder dimension being outside what can be engraved. */
+/** One dimension being outside what the works can print. */
 export interface CylinderWarning {
-  /** 'width' or 'circumference' — which box to put it under. */
-  field: 'width' | 'circumference';
+  /** Which box to put it under. */
+  field: 'width' | 'circumference' | 'actualWidth' | 'actualHeight';
   /** Said in full, because it is read without the field's label in reach. */
   message: string;
+}
+
+/**
+ * What the engraver can cut, and so what the works can print.
+ *
+ * Passed in rather than read from the constants, because the works can change
+ * them from the costing master: a second engraver or a new press moves them,
+ * and they were figures in a source file that nobody at the works could reach.
+ * The constants remain the fallback and the documented default.
+ */
+export interface CylinderLimits {
+  faceMinMm: number;
+  faceMaxMm: number;
+  circumferenceMinMm: number;
+  circumferenceMaxMm: number;
+  /** The engraver's margin, needed to say what pouch width still fits. */
+  mountingMm: number;
 }
 
 /**
@@ -422,29 +439,78 @@ export interface CylinderWarning {
  * Zero is silent. A line still being typed has no size yet, and a form that
  * complains before anything has been entered is one people learn to ignore.
  */
-export function cylinderWarnings(geometry: {
-  cylinderWidth: number;
-  cylinderCircumference: number;
-}): CylinderWarning[] {
+export function cylinderWarnings(
+  geometry: {
+    cylinderWidth: number;
+    cylinderCircumference: number;
+    /**
+     * The flat film one pouch is cut from — the pouch plus its gussets.
+     *
+     * The size the cylinder actually has to carry, and so the one the limits
+     * apply to. Optional: a caller that only has the cylinder figures still
+     * gets the cylinder warnings.
+     */
+    filmWidthMm?: number;
+    filmHeightMm?: number;
+  },
+  limits: CylinderLimits = DEFAULT_CYLINDER_LIMITS,
+): CylinderWarning[] {
   const warnings: CylinderWarning[] = [];
 
   const { cylinderWidth: width, cylinderCircumference: around } = geometry;
 
-  if (width > 0 && (width < CYLINDER_FACE.MIN || width > CYLINDER_FACE.MAX)) {
+  if (width > 0 && (width < limits.faceMinMm || width > limits.faceMaxMm)) {
     warnings.push({
       field: 'width',
       message:
-        `${round(width, 2)} mm is outside the ${CYLINDER_FACE.MIN}–${CYLINDER_FACE.MAX} mm ` +
+        `${round(width, 2)} mm is outside the ${limits.faceMinMm}–${limits.faceMaxMm} mm ` +
         `the works can have engraved. Change the lanes across.`,
     });
   }
 
-  if (around > 0 && (around < CYLINDER_CIRCUMFERENCE.MIN || around > CYLINDER_CIRCUMFERENCE.MAX)) {
+  if (around > 0 && (around < limits.circumferenceMinMm || around > limits.circumferenceMaxMm)) {
     warnings.push({
       field: 'circumference',
       message:
-        `${round(around, 2)} mm is outside the ${CYLINDER_CIRCUMFERENCE.MIN}–` +
-        `${CYLINDER_CIRCUMFERENCE.MAX} mm the works can have engraved. Change the repeats around.`,
+        `${round(around, 2)} mm is outside the ${limits.circumferenceMinMm}–` +
+        `${limits.circumferenceMaxMm} mm the works can have engraved. ` +
+        `Change the repeats around.`,
+    });
+  }
+
+  /*
+   * And the design itself, which the lanes cannot rescue.
+   *
+   * The cylinder warnings above are answered by changing the lanes or the
+   * repeats. These two cannot be: a pouch wider than the widest face less its
+   * mounting will not fit at one lane, let alone more, and one taller than the
+   * biggest circumference will not fit a single repeat around. The job needs a
+   * different size or a different works, and the sooner that is said the
+   * better — it was only being discovered when the engraver refused it.
+   *
+   * Measured on the film rather than the pouch, because a gusset is part of
+   * what the cylinder carries and the office does not add it up in its head.
+   */
+  const filmWidth = geometry.filmWidthMm ?? 0;
+  const filmHeight = geometry.filmHeightMm ?? 0;
+  const widestPouch = round(limits.faceMaxMm - limits.mountingMm, 2);
+
+  if (filmWidth > 0 && widestPouch > 0 && filmWidth > widestPouch) {
+    warnings.push({
+      field: 'actualWidth',
+      message:
+        `${round(filmWidth, 2)} mm of film is wider than the ${widestPouch} mm the works can ` +
+        `print — the widest cylinder face is ${limits.faceMaxMm} mm, less ${limits.mountingMm} mm ` +
+        `of mounting. No number of lanes will fit it.`,
+    });
+  }
+
+  if (filmHeight > 0 && filmHeight > limits.circumferenceMaxMm) {
+    warnings.push({
+      field: 'actualHeight',
+      message:
+        `${round(filmHeight, 2)} mm is taller than the ${limits.circumferenceMaxMm} mm biggest ` +
+        `cylinder goes round. Not even one repeat fits.`,
     });
   }
 
@@ -470,6 +536,22 @@ export const MAX_CYLINDER_FACE_MM = 800;
  * show — `width × lanes + 80` is at or under the press's face on 95% of them.
  */
 export const DEFAULT_CYLINDER_MOUNTING_MM = 80;
+
+/**
+ * The limits as the code has always had them, for a caller with no settings.
+ *
+ * Declared here, below the mounting margin it reads, and not beside
+ * `CylinderLimits` where it belongs: a `const` cannot be read before its own
+ * line runs, and sitting above it this threw at import — every test file in
+ * the package failed to load at once, which is at least a loud way to find out.
+ */
+export const DEFAULT_CYLINDER_LIMITS: CylinderLimits = {
+  faceMinMm: CYLINDER_FACE.MIN,
+  faceMaxMm: CYLINDER_FACE.MAX,
+  circumferenceMinMm: CYLINDER_CIRCUMFERENCE.MIN,
+  circumferenceMaxMm: CYLINDER_CIRCUMFERENCE.MAX,
+  mountingMm: DEFAULT_CYLINDER_MOUNTING_MM,
+};
 
 /**
  * How many lanes of the design fit across the web.

@@ -904,6 +904,41 @@ export const settingsSchema = z.object({
    */
   pouchWastagePercent: z.coerce.number().min(0).max(100),
   defaultMarginPercent: z.coerce.number().min(0).max(100),
+
+  /**
+   * The margin table, as one line: `300:20, 500:17, 1000:15`.
+   *
+   * Everything up to and including the weight, at that margin. Boundaries are
+   * inclusive, so 500 kg is quoted at 17% — see `margin-by-volume.ts`, which
+   * holds the rule and the reasoning.
+   *
+   * A string rather than a set of numbered fields because the works may want
+   * four slabs next year, or two. Anything this cannot read falls back to the
+   * works' own table rather than being half-applied: a margin rule that is
+   * three-quarters right prices quotations and looks deliberate.
+   */
+  marginSlabs: z.string().trim().min(1).max(200),
+  /** Past the last slab, how much more weight buys another step down. */
+  marginTaperStepKg: z.coerce.number().min(0).max(100_000),
+  /** And how far the margin falls at each of those steps. */
+  marginTaperStepPercent: z.coerce.number().min(0).max(100),
+  /** The margin never goes below this, however large the order. */
+  marginFloorPercent: z.coerce.number().min(0).max(100),
+
+  /**
+   * What the engraver can cut, and therefore what the works can print.
+   *
+   * Out of the code and into here because they are the works' numbers, not
+   * this system's: a second engraver, or a new press, moves them. They bound
+   * the **cylinder**, and the pouch size is checked against them too — a
+   * design wider than the widest face less its mounting cannot be printed
+   * however many lanes it is run at, and one taller than the biggest
+   * circumference cannot fit a single repeat around.
+   */
+  cylinderFaceMinMm: z.coerce.number().min(0).max(5_000),
+  cylinderFaceMaxMm: z.coerce.number().min(0).max(5_000),
+  cylinderCircumferenceMinMm: z.coerce.number().min(0).max(5_000),
+  cylinderCircumferenceMaxMm: z.coerce.number().min(0).max(5_000),
   /**
    * What the margin is taken on. Their sheet uses the material cost alone,
    * which recovers labour and power at cost and earns nothing on them.
@@ -1123,6 +1158,17 @@ export const DEFAULT_SETTINGS: AppSettings = {
   defaultWastagePercent: 8,
   pouchWastagePercent: 7,
   defaultMarginPercent: 9,
+  /* The works' table. See `DEFAULT_MARGIN_BANDS`, which this must match. */
+  marginSlabs: '300:20, 500:17, 1000:15',
+  marginTaperStepKg: 1000,
+  marginTaperStepPercent: 0.5,
+  marginFloorPercent: 7,
+  /* What the engraver can cut; 1060 is their limit, not the 800 the works
+     actually runs. See `MAX_CYLINDER_FACE_MM` for that other figure. */
+  cylinderFaceMinMm: 450,
+  cylinderFaceMaxMm: 1060,
+  cylinderCircumferenceMinMm: 400,
+  cylinderCircumferenceMaxMm: 600,
   marginBasis: 'MATERIAL_ONLY',
   inkCostModel: 'FLAT_GSM',
   adhesiveCostModel: 'FLAT_GSM',
