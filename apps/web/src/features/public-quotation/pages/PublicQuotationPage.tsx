@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Check, Download, FileText, X } from 'lucide-react';
-import { formatNumber, formatRs, type PublicQuotation } from '@yuva/shared';
+import { formatNumber, formatRateRs, formatRs, type PublicQuotation } from '@yuva/shared';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Textarea } from '@/components/ui/Field';
 import { Logo } from '@/components/ui/Logo';
@@ -181,9 +181,17 @@ function QuotationBody({
                   {item.colours === 1 ? '' : 's'}
                 </p>
                 <p className="text-ink-500 mt-1 text-sm tabular-nums">
+                  {/*
+                    The same rounding the printed quotation uses, through the
+                    same helper — see `formatRateRs`. The two disagreed: the
+                    PDF said Rs. 306 a kilogram where this page said
+                    Rs. 305.68, on one quotation, in front of one customer,
+                    who is reading both because the email carries the page and
+                    the page carries the PDF.
+                  */}
                   {perPouch
-                    ? `${formatNumber(item.quantityPouches)} pcs at ${formatRs(item.ratePerPouch, 2)} each`
-                    : `${formatNumber(item.quantityKg)} kg at ${formatRs(item.ratePerKg, 2)} per kg`}
+                    ? `${formatNumber(item.quantityPouches)} pcs at ${formatRateRs(item.ratePerPouch)} each`
+                    : `${formatNumber(item.quantityKg, 0)} kg at ${formatRateRs(item.ratePerKg)} per kg`}
                   {item.cylinderCost > 0 ? ` · cylinders ${formatRs(item.cylinderCost)}` : ''}
                 </p>
               </li>

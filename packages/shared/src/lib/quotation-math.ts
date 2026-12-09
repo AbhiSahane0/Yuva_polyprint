@@ -901,6 +901,25 @@ export function formatRs(value: number, decimals = 0): string {
   })}`;
 }
 
+/**
+ * **A rate the customer reads, in whole rupees.**
+ *
+ * The works asked for every figure on the quotation rounded. This is the one
+ * rule that governs all of them, in one place, because there are two places
+ * the customer sees the same quotation — the printed PDF and the page the
+ * accept link opens — and they disagreed: the PDF said Rs. 306 a kilogram
+ * where the page said Rs. 305.68. Same quotation, same customer, two prices.
+ *
+ * The exception is a rate under a rupee, and it is not a matter of taste.
+ * Rounded, forty paise is "Rs. 0 a pouch" — not a price, nothing the customer
+ * can act on, and it reads as a fault in the document rather than a figure.
+ * Nought itself is whole: "Rs. 0.00" where there is genuinely no charge is
+ * the same false precision the other way round.
+ */
+export function formatRateRs(value: number): string {
+  return value > 0 && value < 1 ? formatRs(value, 2) : formatRs(value, 0);
+}
+
 export function formatNumber(value: number, decimals = 0): string {
   return value.toLocaleString('en-IN', {
     minimumFractionDigits: decimals,

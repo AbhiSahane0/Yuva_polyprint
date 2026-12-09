@@ -193,3 +193,59 @@ describe('answering it', () => {
     expect(screen.queryByRole('button', { name: /Accept this quotation/ })).toBeNull();
   });
 });
+
+/**
+ * **The page and the printed quotation must say the same price.**
+ *
+ * They did not. The PDF rounded to whole rupees and this page did not, so one
+ * quotation showed Rs. 306 a kilogram on the attachment and Rs. 305.68 on the
+ * page the email linked to — in front of the same customer, who has both.
+ */
+describe('what the customer reads here against what the PDF prints', () => {
+  it('rounds the rate a kilogram to whole rupees', () => {
+    view.current = {
+      ...QUOTATION,
+      items: [{ ...QUOTATION.items[0]!, ratePerKg: 305.68, quantityKg: 307.233 }],
+    };
+    show();
+
+    expect(screen.getByText(/307 kg at Rs\. 306 per kg/)).toBeTruthy();
+    expect(screen.queryByText(/305\.68/)).toBeNull();
+    expect(screen.queryByText(/307\.23/)).toBeNull();
+  });
+
+  it('rounds a per-piece rate the same way', () => {
+    view.current = {
+      ...QUOTATION,
+      items: [
+        {
+          ...QUOTATION.items[0]!,
+          pricingBasis: 'PER_POUCH',
+          quantityPouches: 21_565,
+          ratePerPouch: 6.5208,
+        },
+      ],
+    };
+    show();
+
+    expect(screen.getByText(/21,565 pcs at Rs\. 7 each/)).toBeTruthy();
+  });
+
+  /* The one exception, and the reason it exists: "Rs. 0 each" is not a price. */
+  it('keeps the paise on a pouch costing less than a rupee', () => {
+    view.current = {
+      ...QUOTATION,
+      items: [
+        {
+          ...QUOTATION.items[0]!,
+          pricingBasis: 'PER_POUCH',
+          quantityPouches: 10_000,
+          ratePerPouch: 0.4,
+        },
+      ],
+    };
+    show();
+
+    expect(screen.getByText(/Rs\. 0\.40 each/)).toBeTruthy();
+  });
+});

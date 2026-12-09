@@ -4,6 +4,7 @@ import {
   computeItemGeometry,
   computeTier,
   computeTotals,
+  formatRateRs,
   structureGsm,
   suggestRepeatWidth,
 } from './quotation-math.js';
@@ -282,5 +283,43 @@ describe('computeTier', () => {
 
   it('costs nothing rather than dividing by zero on an empty line', () => {
     expect(computeTier(0, { quantityKg: 0, ratePerKg: 0 }).costPerPouch).toBe(0);
+  });
+});
+
+/**
+ * **One rule, because the customer reads the quotation twice.**
+ *
+ * The printed PDF and the page the accept link opens are the same quotation
+ * in front of the same person — the email carries the page and the page
+ * carries the PDF. They rounded differently for a while: Rs. 306 a kilogram
+ * on one, Rs. 305.68 on the other. Both now go through this.
+ */
+describe('a rate as the customer reads it', () => {
+  it('is whole rupees', () => {
+    expect(formatRateRs(305.68)).toBe('Rs. 306');
+    expect(formatRateRs(300)).toBe('Rs. 300');
+    expect(formatRateRs(1.3416)).toBe('Rs. 1');
+    expect(formatRateRs(6.5208)).toBe('Rs. 7');
+  });
+
+  /*
+   * Except where whole rupees would be nought. "Rs. 0 a pouch" is not a
+   * price — it is a figure the customer can only query, and it reads as a
+   * fault in the document rather than a cheap pouch.
+   */
+  it('keeps the paise on a rate under a rupee', () => {
+    expect(formatRateRs(0.4)).toBe('Rs. 0.40');
+    expect(formatRateRs(0.04)).toBe('Rs. 0.04');
+    expect(formatRateRs(0.999)).toBe('Rs. 1.00');
+  });
+
+  /* Nought itself is whole. "Rs. 0.00" where there is genuinely no charge is
+     the same false precision the other way round. */
+  it('leaves nothing as nothing', () => {
+    expect(formatRateRs(0)).toBe('Rs. 0');
+  });
+
+  it('formats in the Indian grouping, like every other figure', () => {
+    expect(formatRateRs(184646)).toBe('Rs. 1,84,646');
   });
 });

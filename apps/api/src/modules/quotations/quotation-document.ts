@@ -1,4 +1,10 @@
-import { formatNumber, formatRs, type Quotation, type QuotationItem } from '@yuva/shared';
+import {
+  formatNumber,
+  formatRateRs,
+  formatRs,
+  type Quotation,
+  type QuotationItem,
+} from '@yuva/shared';
 import { getInterFontFaces, getQuotationAssets } from './quotation-assets.js';
 import { BASE_CSS, COMPANY, mark, paymentQr } from './quotation-letterhead.js';
 import {
@@ -115,8 +121,7 @@ export function soldByThePouch(item: Pick<QuotationItem, 'jobKind' | 'pouchType'
  */
 export function pouchRate(total: number, pouches: number): string {
   if (!(pouches > 0) || !(total > 0)) return '';
-  const exact = total / pouches;
-  return exact < 1 ? formatRs(exact, 2) : formatRs(exact, 0);
+  return formatRateRs(total / pouches);
 }
 
 /**
@@ -269,11 +274,7 @@ export function renderQuotationHtml(quotation: Quotation): string {
           ? ''
           : byPouch
             ? pouchRate(amount, count)
-            : /* Whole rupees, and the same sub-rupee exception: see `pouchRate`. */
-              (() => {
-                const perPouch = q?.costPerPouch ?? amount / count;
-                return perPouch < 1 ? formatRs(perPouch, 2) : formatRs(perPouch, 0);
-              })();
+            : formatRateRs(q?.costPerPouch ?? amount / count);
       totalKg += kg;
 
       /* What the cylinders cost on this line, or that the works already holds them. */
@@ -292,7 +293,7 @@ export function renderQuotationHtml(quotation: Quotation): string {
       const order = `${formatNumber(kg, 0)} kg${
         isPouch ? `<span class="sub">${formatNumber(count)} pouches</span>` : ''
       }`;
-      const perKg = formatRs(q?.ratePerKg ?? 0, 0);
+      const perKg = formatRateRs(q?.ratePerKg ?? 0);
       const rate =
         byPouch && each
           ? `${each}<span class="unit">/pouch</span><span class="sub">${perKg} a kg</span>`
