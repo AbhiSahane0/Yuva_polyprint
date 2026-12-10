@@ -11,6 +11,29 @@ import {
 import { paginationQuerySchema } from './common.js';
 import { isMobile, normaliseMobile } from '../lib/phone.js';
 
+/**
+ * Where a line's shared cylinders come from.
+ *
+ * Not a costing question — nothing is charged for any of the three. It is a
+ * works question: a set that is not being cut still has to be found, and
+ * where it is found differs completely between these.
+ */
+export const sharedCylinderSourceSchema = z.enum([
+  /** Another line on this same quotation. */
+  'THIS_QUOTATION',
+  /** A design the works already holds from an earlier order. */
+  'EXISTING_JOB',
+  /** The customer's own, brought in and taken away again. */
+  'CUSTOMER',
+]);
+export type SharedCylinderSource = z.infer<typeof sharedCylinderSourceSchema>;
+
+export const SHARED_CYLINDER_SOURCE_LABELS: Record<SharedCylinderSource, string> = {
+  THIS_QUOTATION: 'Another job on this quotation',
+  EXISTING_JOB: 'A design we already hold',
+  CUSTOMER: "The customer's own",
+};
+
 export const quotationStatusSchema = z.enum(['DRAFT', 'SENT', 'ACCEPTED', 'WON', 'LOST']);
 export type QuotationStatus = z.infer<typeof quotationStatusSchema>;
 
@@ -231,11 +254,51 @@ export const quotationItemSchema = z
      * stations with them. The quotation came out cheaper than it should and
      * the job sheet came out wrong.
      *
-     * A count rather than a link to the other line: the office knows how many
-     * are common and the costing needs nothing more. Which line pays for them
-     * is answered by which line was quoted first.
+     * The count alone is enough for the costing. It is NOT enough for the
+     * works: a set that is not being cut still has to be found and mounted,
+     * and "we already have those four" is a different errand depending on
+     * whether they are on a shelf here, on another job going out this week, or
+     * in a box the customer is bringing. See `sharedCylindersFrom`.
      */
     sharedCylinders: z.coerce.number().int().min(0, 'Cannot be negative').default(0),
+
+    /**
+     * Where the shared cylinders come from.
+     *
+     * The count says the works is not cutting them. This says who has them,
+     * which is the question the floor asks next and the one the office was
+     * answering on the telephone from memory.
+     *
+     * - `THIS_QUOTATION` — another line on this same document. The commonest
+     *   case: two packs in a range sharing a brand block.
+     * - `EXISTING_JOB` — a design the works already holds from an earlier
+     *   order. `sharedFromJobId` names it where it is on record.
+     * - `CUSTOMER` — the customer's own, brought in and taken away again.
+     *
+     * Null until somebody shares something, and forced back to null when the
+     * count returns to nought — a source without a count is a note about
+     * nothing, and it would outlive the decision it was made for.
+     */
+    sharedCylindersFrom: sharedCylinderSourceSchema.nullable().default(null),
+
+    /**
+     * The design the shared cylinders belong to, where it is on record.
+     *
+     * Only meaningful with `EXISTING_JOB`. A real link rather than a name,
+     * so the cylinder register can one day answer "which jobs mount this
+     * set?" — which is the question that decides whether a set can be
+     * retired.
+     */
+    sharedFromJobId: z.string().trim().nullable().default(null),
+
+    /**
+     * The same thing in words, for everything a link cannot carry.
+     *
+     * Which line of this quotation it is, or a design the works prints but has
+     * never recorded. The office's own description beats a link to nothing.
+     */
+    sharedFromNote: z.string().trim().max(200).default(''),
+
     transportCost: zeroOrMore('Transport cost').default(0),
 
     /**
@@ -332,16 +395,60 @@ export const quotationItemSchema = z
      * and a line that said "the customer brought them" and "charge for cutting
      * them" in the same breath would quote an engraving nobody is doing.
      */
-    const owned = repaired.customerCylinders ? { ...repaired, chargeCylinders: false } : repaired;
+    /*
+     * The tick is the quick path to the commonest case, and it writes the same
+     * answer the long way round would.
+     *
+     * "The customer is bringing the cylinders" means every one of them is
+     * shared, and shared from the customer. Leaving the tick to live in its own
+     * field would give the works two ways to say one thing — and nothing to
+     * stop a line saying the customer brought the set while its shared count
+     * says nought came from anywhere.
+     *
+     * Written as one object rather than two branches on purpose: a ternary
+     * here infers a union of two literal shapes, and the input type then
+     * refuses an ordinary `SharedCylinderSource | null` from anywhere else.
+     */
+    const wholeSetBrought = repaired.customerCylinders;
+    const owned = {
+      ...repaired,
+      chargeCylinders: wholeSetBrought ? false : repaired.chargeCylinders,
+      sharedCylinders: wholeSetBrought ? repaired.cylinderCount : repaired.sharedCylinders,
+      sharedCylindersFrom: (wholeSetBrought
+        ? 'CUSTOMER'
+        : repaired.sharedCylindersFrom) as SharedCylinderSource | null,
+      sharedFromJobId: wholeSetBrought ? null : repaired.sharedFromJobId,
+    };
 
     /*
      * More shared than there are cylinders is not an opinion to preserve. It
      * would bill a negative number of cylinders — money OFF the quotation —
      * so it is capped here, where every path into a line goes through.
      */
+    const capped = Math.min(owned.sharedCylinders, owned.cylinderCount);
+
+    /*
+     * Nothing shared means nothing to say about where it came from.
+     *
+     * A source left behind by a count the office took back to nought is a
+     * note about a decision that no longer exists — and it would be printed,
+     * filed and acted on by somebody reading the line a month later.
+     */
+    const sharesSomething = capped > 0;
     const shared = {
       ...owned,
-      sharedCylinders: Math.min(owned.sharedCylinders, owned.cylinderCount),
+      sharedCylinders: sharesSomething ? capped : 0,
+      /* A count with no source still has to answer the question, and the
+         commonest answer by far is the other line on the page. */
+      sharedCylindersFrom: (sharesSomething
+        ? (owned.sharedCylindersFrom ?? 'THIS_QUOTATION')
+        : null) as SharedCylinderSource | null,
+      /* The link only means anything against a design we hold. */
+      sharedFromJobId:
+        sharesSomething && owned.sharedCylindersFrom === 'EXISTING_JOB'
+          ? owned.sharedFromJobId
+          : null,
+      sharedFromNote: sharesSomething ? owned.sharedFromNote : '',
     };
 
     /*
@@ -797,6 +904,41 @@ export const settingsSchema = z.object({
    */
   pouchWastagePercent: z.coerce.number().min(0).max(100),
   defaultMarginPercent: z.coerce.number().min(0).max(100),
+
+  /**
+   * The margin table, as one line: `300:20, 500:17, 1000:15`.
+   *
+   * Everything up to and including the weight, at that margin. Boundaries are
+   * inclusive, so 500 kg is quoted at 17% — see `margin-by-volume.ts`, which
+   * holds the rule and the reasoning.
+   *
+   * A string rather than a set of numbered fields because the works may want
+   * four slabs next year, or two. Anything this cannot read falls back to the
+   * works' own table rather than being half-applied: a margin rule that is
+   * three-quarters right prices quotations and looks deliberate.
+   */
+  marginSlabs: z.string().trim().min(1).max(200),
+  /** Past the last slab, how much more weight buys another step down. */
+  marginTaperStepKg: z.coerce.number().min(0).max(100_000),
+  /** And how far the margin falls at each of those steps. */
+  marginTaperStepPercent: z.coerce.number().min(0).max(100),
+  /** The margin never goes below this, however large the order. */
+  marginFloorPercent: z.coerce.number().min(0).max(100),
+
+  /**
+   * What the engraver can cut, and therefore what the works can print.
+   *
+   * Out of the code and into here because they are the works' numbers, not
+   * this system's: a second engraver, or a new press, moves them. They bound
+   * the **cylinder**, and the pouch size is checked against them too — a
+   * design wider than the widest face less its mounting cannot be printed
+   * however many lanes it is run at, and one taller than the biggest
+   * circumference cannot fit a single repeat around.
+   */
+  cylinderFaceMinMm: z.coerce.number().min(0).max(5_000),
+  cylinderFaceMaxMm: z.coerce.number().min(0).max(5_000),
+  cylinderCircumferenceMinMm: z.coerce.number().min(0).max(5_000),
+  cylinderCircumferenceMaxMm: z.coerce.number().min(0).max(5_000),
   /**
    * What the margin is taken on. Their sheet uses the material cost alone,
    * which recovers labour and power at cost and earns nothing on them.
@@ -1016,6 +1158,17 @@ export const DEFAULT_SETTINGS: AppSettings = {
   defaultWastagePercent: 8,
   pouchWastagePercent: 7,
   defaultMarginPercent: 9,
+  /* The works' table. See `DEFAULT_MARGIN_BANDS`, which this must match. */
+  marginSlabs: '300:20, 500:17, 1000:15',
+  marginTaperStepKg: 1000,
+  marginTaperStepPercent: 0.5,
+  marginFloorPercent: 7,
+  /* What the engraver can cut; 1060 is their limit, not the 800 the works
+     actually runs. See `MAX_CYLINDER_FACE_MM` for that other figure. */
+  cylinderFaceMinMm: 450,
+  cylinderFaceMaxMm: 1060,
+  cylinderCircumferenceMinMm: 400,
+  cylinderCircumferenceMaxMm: 600,
   marginBasis: 'MATERIAL_ONLY',
   inkCostModel: 'FLAT_GSM',
   adhesiveCostModel: 'FLAT_GSM',
@@ -1141,10 +1294,15 @@ export const quotationTokenParamSchema = z.object({
 /**
  * Accepting or declining, as the customer fills it in.
  *
- * The name is required on both. "The company accepted" is not a person, and
- * the whole worth of this record a year later is that it names one. The role
- * is optional because plenty of people who sign off a quotation would struggle
- * to put a title to what they do.
+ * The name and the designation are both required, on both answers. "The
+ * company accepted" is not a person, and the whole worth of this record a year
+ * later is that it names one and says what they were: a purchase assistant and
+ * a director agreeing to the same figure are not the same event, and the office
+ * has to know which it was before it starts buying film.
+ *
+ * Answers recorded before the works asked for a designation carry an empty one,
+ * so everything that displays it still copes with a blank. Required here
+ * governs what gets written from now on; it does not rewrite what was.
  *
  * A declining customer must say why, on the same reasoning as the office's own
  * outcome form: "they said no" teaches nothing, and the reason is the only
@@ -1153,8 +1311,22 @@ export const quotationTokenParamSchema = z.object({
 export const respondToQuotationSchema = z
   .object({
     decision: z.enum(['ACCEPTED', 'DECLINED']),
-    personName: z.string().trim().min(2, 'Please give your name').max(120, 'That name is too long'),
-    personRole: z.string().trim().max(120).default(''),
+    /*
+     * The `error` on each is for the field arriving missing rather than empty.
+     * Zod's own words for that are "expected string, received undefined",
+     * which is a sentence for a developer; a customer reads these on the page
+     * beside the box, so both cases have to say the same plain thing.
+     */
+    personName: z
+      .string({ error: 'Please give your name' })
+      .trim()
+      .min(2, 'Please give your name')
+      .max(120, 'That name is too long'),
+    personRole: z
+      .string({ error: 'Please give your designation' })
+      .trim()
+      .min(2, 'Please give your designation')
+      .max(120, 'That designation is too long'),
     /** A note with an acceptance; the reason with a refusal. */
     note: z.string().trim().max(1000).default(''),
   })

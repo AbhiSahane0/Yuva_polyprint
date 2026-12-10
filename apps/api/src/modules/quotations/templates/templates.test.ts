@@ -202,6 +202,40 @@ describe('the structure line', () => {
     expect(filmName('PET 12 micron')).toBe('PET');
     expect(filmName('BOPP')).toBe('BOPP');
   });
+
+  /*
+   * The works buys a dozen grades of LDPE and chooses between them itself.
+   * A customer who ordered 60 micron LDPE should read "LDPE 60µ", not
+   * "LDPE Natural Nitrogen Flush (NAT-NF) 60µ" — which names a decision they
+   * did not make and a stock code that means nothing outside the stores.
+   */
+  it('shows one LDPE, whatever grade the works runs', () => {
+    for (const grade of [
+      'LDPE Natural GP (NAT-GP)',
+      'LDPE Natural High Clarity (NAT-HC)',
+      'LDPE Natural Nitrogen Flush (NAT-NF)',
+      'LDPE Milky White 3-Layer (MW-3L)',
+      'LDPE Natural 5 KG (NAT-5KG)',
+      'LDPE Natural',
+      'LDPE 60µm',
+    ]) {
+      expect(filmName(grade)).toBe('LDPE');
+    }
+  });
+
+  /* Only LDPE. The others are different materials, not grades of one, and a
+     buyer compares suppliers on exactly that difference. */
+  it('leaves the other films their names', () => {
+    expect(filmName('MET PET 12µm')).toBe('MET PET');
+    expect(filmName('Nylon Natural')).toBe('Nylon Natural');
+    expect(filmName('PE 60µm')).toBe('PE');
+    expect(filmName('PP Woven')).toBe('PP Woven');
+  });
+
+  /* The stock code is for the stores. */
+  it('drops a code in brackets from any film', () => {
+    expect(filmName('Nylon Poly (NYL-P)')).toBe('Nylon Poly');
+  });
 });
 
 describe('a mobile number', () => {

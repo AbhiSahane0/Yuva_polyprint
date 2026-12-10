@@ -120,27 +120,82 @@ describe('answering it', () => {
     expect(screen.getByLabelText(/Your name/)).toBeTruthy();
   });
 
-  it('sends the acceptance with the name they typed', () => {
+  it('sends the acceptance with the name and designation they typed', () => {
     show();
     fireEvent.click(screen.getByRole('button', { name: /Accept this quotation/ }));
     fireEvent.change(screen.getByLabelText(/Your name/), { target: { value: 'Sunil Kale' } });
-    fireEvent.change(screen.getByLabelText(/Your role/), { target: { value: 'Purchase' } });
+    fireEvent.change(screen.getByLabelText(/Your designation/), {
+      target: { value: 'Purchase Manager' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm acceptance' }));
 
     expect(respond.mutate).toHaveBeenCalledWith(
       expect.objectContaining({
         decision: 'ACCEPTED',
         personName: 'Sunil Kale',
-        personRole: 'Purchase',
+        personRole: 'Purchase Manager',
       }),
       expect.anything(),
     );
+  });
+
+  /*
+   * Both are asked for, and the browser is told so.
+   *
+   * The office wanted a name and a designation against every answer, so a
+   * quotation accepted a year ago still says who agreed to it and what they
+   * were. `respondToQuotationSchema` is what actually enforces it — these two
+   * mark the boxes so a customer is stopped at the form rather than by the
+   * server.
+   */
+  it('will not take an answer without a name or a designation', () => {
+    show();
+    fireEvent.click(screen.getByRole('button', { name: /Accept this quotation/ }));
+
+    expect(screen.getByLabelText(/Your name/).hasAttribute('required')).toBe(true);
+    expect(screen.getByLabelText(/Your designation/).hasAttribute('required')).toBe(true);
+
+    /* And the browser acts on it: a name alone does not get sent. */
+    fireEvent.change(screen.getByLabelText(/Your name/), { target: { value: 'Sunil Kale' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm acceptance' }));
+
+    expect(respond.mutate).not.toHaveBeenCalled();
+  });
+
+  /*
+   * The envelope's own summary is "Validation failed", which tells a customer
+   * nothing about which box to fill. The schema's message has to reach the
+   * field it is about.
+   */
+  it('puts the server’s objection against the field it is about', () => {
+    respond.mutate.mockImplementation(
+      (_input: unknown, options: { onError: (cause: unknown) => void }) => {
+        options.onError(
+          new ApiClientError('Validation failed', 'VALIDATION_ERROR', 422, {
+            personRole: 'Please give your designation',
+          }),
+        );
+      },
+    );
+
+    show();
+    fireEvent.click(screen.getByRole('button', { name: /Accept this quotation/ }));
+    fireEvent.change(screen.getByLabelText(/Your name/), { target: { value: 'Sunil Kale' } });
+    /* A single letter clears the browser's check and fails the schema's. */
+    fireEvent.change(screen.getByLabelText(/Your designation/), { target: { value: 'x' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm acceptance' }));
+
+    expect(screen.getByText('Please give your designation')).toBeTruthy();
+    expect(screen.queryByText('Validation failed')).toBeNull();
   });
 
   it('takes a refusal down the other path', () => {
     show();
     fireEvent.click(screen.getByRole('button', { name: /Not this time/ }));
     fireEvent.change(screen.getByLabelText(/Your name/), { target: { value: 'Sunil Kale' } });
+    fireEvent.change(screen.getByLabelText(/Your designation/), {
+      target: { value: 'Purchase Manager' },
+    });
     fireEvent.change(screen.getByLabelText(/Why not/), {
       target: { value: 'Rate is above our budget.' },
     });
@@ -191,5 +246,61 @@ describe('answering it', () => {
 
     expect(screen.getByText('This quotation was declined')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Accept this quotation/ })).toBeNull();
+  });
+});
+
+/**
+ * **The page and the printed quotation must say the same price.**
+ *
+ * They did not. The PDF rounded to whole rupees and this page did not, so one
+ * quotation showed Rs. 306 a kilogram on the attachment and Rs. 305.68 on the
+ * page the email linked to — in front of the same customer, who has both.
+ */
+describe('what the customer reads here against what the PDF prints', () => {
+  it('rounds the rate a kilogram to whole rupees', () => {
+    view.current = {
+      ...QUOTATION,
+      items: [{ ...QUOTATION.items[0]!, ratePerKg: 305.68, quantityKg: 307.233 }],
+    };
+    show();
+
+    expect(screen.getByText(/307 kg at Rs\. 306 per kg/)).toBeTruthy();
+    expect(screen.queryByText(/305\.68/)).toBeNull();
+    expect(screen.queryByText(/307\.23/)).toBeNull();
+  });
+
+  it('rounds a per-piece rate the same way', () => {
+    view.current = {
+      ...QUOTATION,
+      items: [
+        {
+          ...QUOTATION.items[0]!,
+          pricingBasis: 'PER_POUCH',
+          quantityPouches: 21_565,
+          ratePerPouch: 6.5208,
+        },
+      ],
+    };
+    show();
+
+    expect(screen.getByText(/21,565 pcs at Rs\. 7 each/)).toBeTruthy();
+  });
+
+  /* The one exception, and the reason it exists: "Rs. 0 each" is not a price. */
+  it('keeps the paise on a pouch costing less than a rupee', () => {
+    view.current = {
+      ...QUOTATION,
+      items: [
+        {
+          ...QUOTATION.items[0]!,
+          pricingBasis: 'PER_POUCH',
+          quantityPouches: 10_000,
+          ratePerPouch: 0.4,
+        },
+      ],
+    };
+    show();
+
+    expect(screen.getByText(/Rs\. 0\.40 each/)).toBeTruthy();
   });
 });

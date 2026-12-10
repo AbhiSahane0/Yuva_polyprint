@@ -28,9 +28,11 @@ import {
   needsWhiteBase,
   WHITE_BASE_NAME,
   type CreateQuotationFormValues,
+  type CustomerJob,
   type CreateQuotationInput,
   type QuotationSummary,
   MAX_PAGE_SIZE,
+  type AppSettings,
   type ItemGeometry,
   type Material,
   type MaterialCostResult,
@@ -38,11 +40,17 @@ import {
   JOB_KIND_LABELS,
   POUCH_TYPES_OFFERED,
   POUCH_TYPE_LABELS,
+  SHARED_CYLINDER_SOURCE_LABELS,
+  type SharedCylinderSource,
   type JobColour,
   type PouchType,
   type PricingBasis,
   computeItemGeometry,
   cylinderWarnings,
+  type CylinderLimits,
+  type CylinderWarning,
+  type MarginBands,
+  parseMarginSlabs,
   defaultJobColours,
   inkGsmFor,
   isWorkbookPouch,
@@ -121,7 +129,14 @@ import {
 } from '@/features/costing/api/use-rate-costing';
 import { ColourFields } from '../components/ColourFields';
 import { itemFormValues } from '../lib/item-form-values';
-import { BLANK_DESIGN, copyOfJob, designValues, nameJob, setNumber } from '../lib/saved-job';
+import {
+  BLANK_DESIGN,
+  copyOfJob,
+  designValues,
+  jobOptions,
+  nameJob,
+  setNumber,
+} from '../lib/saved-job';
 import {
   CostingOverrides,
   strippedCosting,
@@ -242,10 +257,44 @@ function basisOf(): PricingBasis {
  */
 function cylinderWarning(
   cost: ItemCosting | undefined,
-  field: 'width' | 'circumference',
+  field: CylinderWarning['field'],
+  limits: CylinderLimits | undefined,
 ): string | undefined {
   if (!cost) return undefined;
-  return cylinderWarnings(cost.geometry).find((warning) => warning.field === field)?.message;
+  return cylinderWarnings(cost.geometry, limits).find((warning) => warning.field === field)
+    ?.message;
+}
+
+/**
+ * What the engraver can cut, as the works has it today.
+ *
+ * Undefined while the settings are still loading, which leaves the shared
+ * defaults in charge — the right answer for a second, and the same numbers
+ * the system used before any of this was editable.
+ */
+function limitsFrom(settings: AppSettings | undefined): CylinderLimits | undefined {
+  if (!settings) return undefined;
+  return {
+    faceMinMm: settings.cylinderFaceMinMm,
+    faceMaxMm: settings.cylinderFaceMaxMm,
+    circumferenceMinMm: settings.cylinderCircumferenceMinMm,
+    circumferenceMaxMm: settings.cylinderCircumferenceMaxMm,
+    mountingMm: settings.cylinderMountingMm,
+  };
+}
+
+/** The margin table the works has in force, for this quotation's own date. */
+function bandsFrom(settings: AppSettings | undefined): MarginBands | undefined {
+  if (!settings) return undefined;
+  const slabs = parseMarginSlabs(settings.marginSlabs);
+  /* An unreadable table is not half-applied: see `parseMarginSlabs`. */
+  if (!slabs) return undefined;
+  return {
+    slabs,
+    taperStepKg: settings.marginTaperStepKg,
+    taperStepPercent: settings.marginTaperStepPercent,
+    floorPercent: settings.marginFloorPercent,
+  };
 }
 
 const num = (value: unknown): number => {
@@ -502,6 +551,24 @@ export default function QuotationFormPage() {
     items.insert(index + 1, copyOfJob(source as Record<string, unknown>) as ItemValues);
     toast.success('Job copied — change what differs');
   }
+
+  /**
+   * The lines whose repeats the office has typed for itself.
+   *
+   * **Held here, not in the card, because the card does not live long
+   * enough.** The Jobs step renders only while it is the step on screen, so
+   * every job card unmounts the moment Next is pressed — and a decision kept
+   * in the card's own state went with it. Coming back, the suggestion saw a
+   * line nobody had decided and wrote over the figure the office had typed:
+   * ups of 4 became ups of 2 again, which is a different cylinder, a
+   * different size and a different price.
+   *
+   * Keyed by the field array's own id rather than by position, so inserting
+   * or removing a line above does not hand one line's decision to another.
+   * A ref rather than state: nothing on screen depends on it changing, and a
+   * re-render for every typed digit is a re-render of the whole step.
+   */
+  const repeatsTaken = useRef(new Set<string>());
 
   function renameJob(index: number, name: string) {
     nameJob(setValue, index, customerJobs, name, jobLines[index]?.jobId ?? null);
@@ -933,24 +1000,29 @@ export default function QuotationFormPage() {
   /*
    * The margin this document is actually being costed at, where it has one.
    *
-   * The margin follows the VOLUME — 15% to 500 kg, 10% above — and is chosen
-   * per quantity, so a document priced at 250, 500 and 1,000 kg carries 15%,
-   * 15% and 10% and no single figure describes it. Null then, and the box says
-   * "by quantity" rather than offering one of the two.
+   * The margin follows the VOLUME — the works' table, 20% to 300 kg down to
+   * 7% past 17 tonnes — and is chosen per quantity, so a document priced at
+   * 250, 500 and 1,000 kg carries 20%, 17% and 15% and no single figure
+   * describes it. Null then, and the box says "by quantity" rather than
+   * picking one of the three.
+   *
+   * Read from the settings for this quotation's own date, so a quotation
+   * written in March carries March's table however the works edits it later.
    *
    * Quantities too small to cost do not vote: nothing is in force on a row the
-   * engine skips, and a blank box would otherwise claim the 15% band.
+   * engine skips, and a blank box would otherwise claim the top band.
    */
+  const marginBands = useMemo(() => bandsFrom(settings), [settings]);
   const marginMaster = useMemo(() => {
     const figures = (watched.items ?? [])
       .flatMap((item) => item?.quantities ?? [])
       .map((quantity) => num(quantity?.quantityKg))
       .filter((kg) => kg >= MIN_COSTABLE_KG)
-      .map((kg) => defaultMarginFor(kg));
+      .map((kg) => defaultMarginFor(kg, marginBands));
 
     if (figures.length === 0) return null;
     return figures.every((figure) => figure === figures[0]) ? (figures[0] ?? null) : null;
-  }, [watched.items]);
+  }, [watched.items, marginBands]);
 
   /*
    * The works' own four, for the section that folds them away.
@@ -1657,11 +1729,20 @@ export default function QuotationFormPage() {
                 customerName={watched.customerName ?? ''}
                 quotationNumber={existing?.number ?? null}
                 item={watched.items?.[index] as Partial<ItemValues> | undefined}
+                /* The customer's designs, for a line sharing an existing
+                   set, and the other lines on this document for one sharing
+                   with a job on the same page. */
+                customerJobs={customerJobs}
+                siblingJobs={jobLines
+                  .map((line, position) => ({ position, name: line.jobName }))
+                  .filter((line) => line.position !== index && line.name.trim() !== '')}
                 cost={costed[index]}
                 errors={formState.errors.items?.[index] as JobErrors | undefined}
                 canRemove={items.fields.length > 1}
                 onRemove={() => items.remove(index)}
                 onDuplicate={() => duplicateJob(index)}
+                fieldId={field.id}
+                takenRepeats={repeatsTaken.current}
                 costingOverrides={{
                   marginPercent: numOrNull(watched.marginPercent),
                   transportPerKg: numOrNull(watched.transportPerKg),
@@ -1848,11 +1929,15 @@ function JobCard({
   customerName,
   quotationNumber,
   item,
+  customerJobs,
+  siblingJobs,
   cost,
   errors,
   canRemove,
   onRemove,
   onDuplicate,
+  fieldId,
+  takenRepeats,
   costingOverrides,
   selectedQuantity,
   onSelectQuantity,
@@ -1876,11 +1961,19 @@ function JobCard({
   customerName: string;
   quotationNumber: number | null;
   item: Partial<ItemValues> | undefined;
+  /** The customer's designs on record, for naming a shared set. */
+  customerJobs: CustomerJob[];
+  /** The other named lines of this quotation, by position. */
+  siblingJobs: { position: number; name: string }[];
   cost: ItemCosting | undefined;
   errors: JobErrors | undefined;
   canRemove: boolean;
   onRemove: () => void;
   onDuplicate: () => void;
+  /** This line's stable id, which survives the card being unmounted. */
+  fieldId: string;
+  /** The lines whose repeats the office has taken over. See the page. */
+  takenRepeats: Set<string>;
   /** Quotation-wide costing the office has overridden; blank follows the works'. */
   costingOverrides: RateCostingOverrides;
   /** Quotation-wide: which quantity the customer is quoted, 1-based. */
@@ -1893,15 +1986,32 @@ function JobCard({
   /*
    * Whether the office has taken the repeats over.
    *
-   * Held here rather than in the form, because it is about how this screen is
-   * being used and not about the quotation: a saved document records the
-   * repeats it was priced with, and nothing about who typed them.
+   * Not in the form, because it is about how this screen is being used and
+   * not about the quotation: a saved document records the repeats it was
+   * priced with, and nothing about who typed them.
    *
-   * Once set it stays set for the life of the card. Suggesting again after
-   * someone has decided would quietly undo their decision the next time the
-   * size is touched, which is worse than not suggesting at all.
+   * Kept in the page's own set as well as here, because **the card does not
+   * live as long as the decision does**. Leaving the Jobs step unmounts it,
+   * and when it came back the suggestion wrote over a typed ups of 4 with
+   * its own 2 — a different cylinder at a different price, changed by
+   * pressing Next.
+   *
+   * It starts taken for a line that already carries a repeat on an existing
+   * quotation. Those figures are what the document was priced with; working
+   * them out again from the size on screen would reprice a quotation by
+   * opening it. A line added to that same quotation still gets its
+   * suggestion, because it has no repeat yet to respect.
    */
-  const [repeatsTaken, setRepeatsTaken] = useState(false);
+  const [repeatsTaken, setRepeatsTakenHere] = useState(
+    () => takenRepeats.has(fieldId) || (isEdit && num(item?.repeatWidth) > 0),
+  );
+
+  /** Remembers the decision past this card's own lifetime. */
+  const setRepeatsTaken = (taken: boolean) => {
+    if (taken) takenRepeats.add(fieldId);
+    else takenRepeats.delete(fieldId);
+    setRepeatsTakenHere(taken);
+  };
 
   /** The inks the works can price, and what a colour chip costs from them. */
   const inkOptions = useMemo(
@@ -2023,6 +2133,16 @@ function JobCard({
   const charged = item?.chargeCylinders !== false;
 
   /*
+   * How many of this line's cylinders somebody else is paying for, and who.
+   *
+   * The source only has a question to answer once there is a count: see the
+   * block that draws it, and the schema, which clears the source when the
+   * count goes back to nought so a stale answer cannot be printed.
+   */
+  const sharedCount = num(item?.sharedCylinders);
+  const sharedFrom = (item?.sharedCylindersFrom ?? 'THIS_QUOTATION') as SharedCylinderSource;
+
+  /*
    * The film the cylinder actually carries — the pouch plus any gusset.
    *
    * Read from the costed geometry rather than recomputed, so the suggestion and
@@ -2085,6 +2205,14 @@ function JobCard({
    * the same screen disagree with itself about the same job.
    */
   const costing = useRateCosting(costingLine, materials, costingOverrides);
+
+  /*
+   * What the engraver can cut, as the works has it on this quotation's date.
+   *
+   * Read from the same dated settings the costing uses, so the limits the
+   * screen warns against are the ones the document was priced under.
+   */
+  const cylinderLimits = limitsFrom(costing.settings);
 
   /** Which row's working is open, if any. */
   const [working, setWorking] = useState<number | null>(null);
@@ -2279,7 +2407,14 @@ function JobCard({
             label="Width"
             htmlFor={`items.${index}.widthMm`}
             hint="mm"
-            error={errors?.widthMm?.message}
+            /*
+              The works' own refusal, not the schema's. A pouch wider than the
+              widest cylinder face less its mounting cannot be printed however
+              many lanes it is run at — a fact nobody could see until the
+              engraver turned the job down. The typed error wins where there is
+              one: a blank box is a worse problem than a big one.
+            */
+            error={errors?.widthMm?.message ?? cylinderWarning(cost, 'actualWidth', cylinderLimits)}
           >
             <NumberInput
               id={`items.${index}.widthMm`}
@@ -2293,7 +2428,11 @@ function JobCard({
             label="Height"
             htmlFor={`items.${index}.heightMm`}
             hint="mm"
-            error={errors?.heightMm?.message}
+            /* Taller than the biggest cylinder goes round: not one repeat
+               fits, and no number of repeats makes it smaller. */
+            error={
+              errors?.heightMm?.message ?? cylinderWarning(cost, 'actualHeight', cylinderLimits)
+            }
           >
             <NumberInput
               id={`items.${index}.heightMm`}
@@ -2727,7 +2866,40 @@ function JobCard({
                       <NumberInput
                         id={`items.${index}.sharedCylinders`}
                         invalid={Boolean(errors?.sharedCylinders)}
-                        {...register(`items.${index}.sharedCylinders`)}
+                        {...register(`items.${index}.sharedCylinders`, {
+                          /*
+                           * The source question appears with the count, so it
+                           * needs an answer to open on. Null matches none of
+                           * the three options and the dropdown draws blank —
+                           * which reads as a question nobody has answered
+                           * rather than one that has an obvious answer.
+                           *
+                           * The obvious answer is the other line on the page:
+                           * that is the case this box was built for. Taking
+                           * the count back to nought takes the source with
+                           * it, the same way the schema does on the server.
+                           */
+                          onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+                            const typed = Number(event.target.value);
+                            const shares = Number.isFinite(typed) && typed > 0;
+                            if (shares && !item?.sharedCylindersFrom) {
+                              setValue(`items.${index}.sharedCylindersFrom`, 'THIS_QUOTATION', {
+                                shouldDirty: true,
+                              });
+                            }
+                            if (!shares) {
+                              setValue(`items.${index}.sharedCylindersFrom`, null, {
+                                shouldDirty: true,
+                              });
+                              setValue(`items.${index}.sharedFromJobId`, null, {
+                                shouldDirty: true,
+                              });
+                              setValue(`items.${index}.sharedFromNote`, '', {
+                                shouldDirty: true,
+                              });
+                            }
+                          },
+                        })}
                       />
                     </Field>
                   </div>
@@ -2743,6 +2915,111 @@ function JobCard({
                       />
                     </Field>
                   </div>
+
+                  {/*
+                    Where the shared set comes from.
+
+                    Only once something is shared, because until then there is
+                    no question to answer and an empty dropdown is furniture.
+                    The count tells the costing what not to charge; this tells
+                    the FLOOR where to find the cylinders — a different errand
+                    for each of the three, and one the office was answering
+                    from memory on the telephone.
+                  */}
+                  {sharedCount > 0 ? (
+                    <>
+                      <div className="sm:col-span-4">
+                        <Field
+                          label={`Where ${sharedCount === 1 ? 'it comes' : 'they come'} from`}
+                          htmlFor={`items.${index}.sharedCylindersFrom`}
+                          error={errors?.sharedCylindersFrom?.message}
+                        >
+                          <Select
+                            id={`items.${index}.sharedCylindersFrom`}
+                            invalid={Boolean(errors?.sharedCylindersFrom)}
+                            {...register(`items.${index}.sharedCylindersFrom`, {
+                              /* Changing the source abandons whatever named the
+                                 old one. A design id left behind by "a design
+                                 we hold" would otherwise stay stored against a
+                                 line that now says the customer brought them. */
+                              onChange: () => {
+                                setValue(`items.${index}.sharedFromJobId`, null, {
+                                  shouldDirty: true,
+                                });
+                                setValue(`items.${index}.sharedFromNote`, '', {
+                                  shouldDirty: true,
+                                });
+                              },
+                            })}
+                          >
+                            {(
+                              Object.keys(SHARED_CYLINDER_SOURCE_LABELS) as SharedCylinderSource[]
+                            ).map((source) => (
+                              <option key={source} value={source}>
+                                {SHARED_CYLINDER_SOURCE_LABELS[source]}
+                              </option>
+                            ))}
+                          </Select>
+                        </Field>
+                      </div>
+
+                      {/* The customer's own needs no naming: it is the answer. */}
+                      {sharedFrom === 'CUSTOMER' ? null : (
+                        <div className="sm:col-span-8">
+                          <Field
+                            label={sharedFrom === 'EXISTING_JOB' ? 'Which design' : 'Which job'}
+                            htmlFor={`items.${index}.sharedFromNote`}
+                            hint={
+                              sharedFrom === 'EXISTING_JOB'
+                                ? 'Pick one we hold, or type it'
+                                : 'The job on this quotation paying for them'
+                            }
+                          >
+                            {sharedFrom === 'EXISTING_JOB' ? (
+                              <Combobox
+                                id={`items.${index}.sharedFromNote`}
+                                options={jobOptions(customerJobs)}
+                                value={(item?.sharedFromNote as string) ?? ''}
+                                placeholder="Design the set belongs to"
+                                onChange={(value) => {
+                                  setValue(`items.${index}.sharedFromNote`, value, {
+                                    shouldDirty: true,
+                                  });
+                                  /* Typed over, so the link no longer stands
+                                     for what is written. */
+                                  setValue(`items.${index}.sharedFromJobId`, null, {
+                                    shouldDirty: true,
+                                  });
+                                }}
+                                /* The row, not its text — two of this works'
+                                   designs read the same. */
+                                onPick={(name, jobId) => {
+                                  setValue(`items.${index}.sharedFromNote`, name, {
+                                    shouldDirty: true,
+                                  });
+                                  setValue(`items.${index}.sharedFromJobId`, jobId, {
+                                    shouldDirty: true,
+                                  });
+                                }}
+                              />
+                            ) : (
+                              <Select
+                                id={`items.${index}.sharedFromNote`}
+                                {...register(`items.${index}.sharedFromNote`)}
+                              >
+                                <option value="">— Choose —</option>
+                                {siblingJobs.map((sibling) => (
+                                  <option key={sibling.position} value={sibling.name}>
+                                    Job {sibling.position + 1} — {sibling.name}
+                                  </option>
+                                ))}
+                              </Select>
+                            )}
+                          </Field>
+                        </div>
+                      )}
+                    </>
+                  ) : null}
 
                   {/*
                   Who cuts them, and what they print.
@@ -2807,7 +3084,7 @@ function JobCard({
                     <Field
                       label="Cylinder width"
                       htmlFor={`items.${index}.cylinderWidth`}
-                      error={cylinderWarning(cost, 'width')}
+                      error={cylinderWarning(cost, 'width', cylinderLimits)}
                     >
                       <ReadOnlyValue value={formatNumber(cost?.geometry.cylinderWidth ?? 0)} />
                     </Field>
@@ -2816,7 +3093,7 @@ function JobCard({
                     <Field
                       label="Cylinder circumference"
                       htmlFor={`items.${index}.cylinderCircumference`}
-                      error={cylinderWarning(cost, 'circumference')}
+                      error={cylinderWarning(cost, 'circumference', cylinderLimits)}
                     >
                       <ReadOnlyValue
                         value={formatNumber(cost?.geometry.cylinderCircumference ?? 0)}

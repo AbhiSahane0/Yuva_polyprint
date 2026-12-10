@@ -281,3 +281,46 @@ export function acceptedTemplateVariables(
 export function customerWhatsAppNumber(quotation: Pick<Quotation, 'mobile'>): string | null {
   return normaliseMobile(quotation.mobile);
 }
+
+/**
+ * The customer's email, or null if the quotation does not really carry one.
+ *
+ * The same shape of problem as the mobile above: the office's form writes `NA`
+ * into every contact field left blank, so a missing address arrives here as a
+ * two-letter string that Resend would take at face value and reject.
+ */
+export function customerEmail(quotation: Pick<Quotation, 'email'>): string | null {
+  const email = quotation.email?.trim();
+  return email && email !== 'NA' ? email : null;
+}
+
+/**
+ * **Who the works' alert appears to come from.**
+ *
+ * The office asked for this mail to arrive as if the customer had sent it. The
+ * address cannot be theirs — Resend will only send from the verified domain,
+ * and every receiving server checks the same thing through SPF and DKIM, so a
+ * mail claiming to be from the customer's domain is spoofing and is treated as
+ * such. The two things that actually matter in an inbox can be theirs, and
+ * this is them:
+ *
+ * - the **name**, which is the half a mail client shows in its list, so the
+ *   row reads `Shree Traders via Yuva Polyprint` rather than the works' own
+ *   info box telling them about themselves;
+ * - the **reply address**, so pressing Reply writes to the customer.
+ *
+ * `worksName` is whatever name the configured sender already carries, passed
+ * in rather than read here so this stays a decision about wording. With no
+ * name configured the customer's own stands alone, and a quotation with no
+ * email on it gets no reply address from here — the caller falls back to the
+ * works' own, which is where replies went before any of this.
+ */
+export function acceptanceAlertSender(
+  quotation: Pick<Quotation, 'customerName' | 'email'>,
+  worksName: string | null,
+): { fromName: string; replyTo: string | null } {
+  return {
+    fromName: worksName ? `${quotation.customerName} via ${worksName}` : quotation.customerName,
+    replyTo: customerEmail(quotation),
+  };
+}

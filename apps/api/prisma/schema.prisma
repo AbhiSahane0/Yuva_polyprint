@@ -239,6 +239,10 @@ model Job {
   orders           Order[]
   productionOrders ProductionOrder[]
 
+  /// Quotation lines that print from this design's cylinders without being
+  /// charged for them — the other half of `QuotationItem.sharedFromJob`.
+  sharesCylindersWith QuotationItem[] @relation("SharedCylinders")
+
   sourceRow Int @map("source_row")
 
   createdAt DateTime @default(now()) @map("created_at")
@@ -251,6 +255,18 @@ model Job {
 }
 
 /// Where a quotation is in its life.
+/// Where a line's shared cylinders come from. Not a costing question —
+/// nothing is charged for any of the three — but a works one: a set that is
+/// not being cut still has to be found, and where differs completely.
+enum SharedCylinderSource {
+  /// Another line on this same quotation.
+  THIS_QUOTATION
+  /// A design the works already holds from an earlier order.
+  EXISTING_JOB
+  /// The customer's own, brought in and taken away again.
+  CUSTOMER
+}
+
 enum QuotationStatus {
   DRAFT
   SENT
@@ -553,6 +569,24 @@ model QuotationItem {
   /// once. The second line still prints six colours on six stations; only the
   /// engraving is already bought, so only the engraving is discounted.
   sharedCylinders Int @default(0) @map("shared_cylinders")
+
+  /// Where those shared cylinders come from.
+  ///
+  /// The count says the works is not cutting them. This says who has them —
+  /// another line on this document, a design already on a shelf here, or a
+  /// box the customer is bringing. Three different errands for the floor, and
+  /// the office was answering the question from memory.
+  sharedCylindersFrom SharedCylinderSource? @map("shared_cylinders_from")
+
+  /// The design the shared set belongs to, where it is on record. A link, not
+  /// a name, so the cylinder register can answer which jobs mount a set —
+  /// the question that decides whether one can be retired.
+  sharedFromJobId String? @map("shared_from_job_id")
+  sharedFromJob   Job?    @relation("SharedCylinders", fields: [sharedFromJobId], references: [id], onDelete: SetNull)
+
+  /// The same in words, for what a link cannot carry: which line of this
+  /// quotation, or a design the works prints but never recorded.
+  sharedFromNote String @default("") @map("shared_from_note")
 
   /// A repeat order sometimes needs a cylinder re-engraved rather than a new
   /// set cut. Ticked on the line, with the cylinders and what each costs below
@@ -2339,6 +2373,7 @@ model StockReservation {
   /// One row per material per card: raising a card twice for the same film
   /// should correct the figure, not hold it twice.
   /**
+   * /**
    * /**
    * /**
    * /**

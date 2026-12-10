@@ -5,7 +5,7 @@ import type {
   PouchType,
   PricingBasis,
 } from '../constants/job.js';
-import type { QuotationStatus } from '../schemas/quotation.js';
+import type { QuotationStatus, SharedCylinderSource } from '../schemas/quotation.js';
 
 /**
  * One cylinder being re-engraved on a repeat order.
@@ -113,12 +113,18 @@ export interface QuotationItem {
   repeatHeight: number;
   cylinderCount: number;
   /**
-   * Of those, how many another job on this quotation is already paying to cut.
+   * Of those, how many the works is not cutting for this line.
    *
    * Reduces what is charged and nothing else: the line still prints its full
    * number of colours, on its full number of stations, with its full ink.
    */
   sharedCylinders: number;
+  /** Who has them — the works question the count alone cannot answer. */
+  sharedCylindersFrom: SharedCylinderSource | null;
+  /** The design they belong to, where the works holds it on record. */
+  sharedFromJobId: string | null;
+  /** The same in words: which line, or a design never recorded. */
+  sharedFromNote: string;
   transportCost: number;
   /** False when this design's cylinders already exist, so none are charged. */
   chargeCylinders: boolean;

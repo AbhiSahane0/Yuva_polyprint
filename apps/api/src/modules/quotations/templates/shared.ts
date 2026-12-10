@@ -67,22 +67,37 @@ export function structureOf(item: QuotationItem): string {
 }
 
 /**
- * A film's name without the gauge the catalogue carries in it.
+ * A film's name as a customer should read it.
  *
- * The rates list names a film by its gauge — "PET 12µm", "W/O Poly 110µm" —
- * because that is how it is bought, and a quotation ply then states the gauge
- * it actually uses. Printing both gives "PET 12µm 12µ" at best and "W/O Poly
+ * Three things come off, and all three are the works' business rather than
+ * the buyer's:
+ *
+ * **The gauge.** The rates list names a film by the gauge it is bought in —
+ * "PET 12µm", "W/O Poly 110µm" — and a quotation ply then states the gauge it
+ * actually uses. Printing both gives "PET 12µm 12µ" at best and "W/O Poly
  * 110µm 50µ" at worst, which tells the customer their 50 micron poly is 110.
- *
  * The PLY's micron is the truth: a works quoting an unstocked gauge keeps the
- * catalogue film and types the thickness on the line. So the name loses its
- * gauge and the ply supplies it.
+ * catalogue film and types the thickness on the line.
+ *
+ * **The stock code.** "(NAT-HC)", "(MW-3L)" — a code for the stores.
+ *
+ * **The LDPE grade.** The works buys a dozen of them — Natural GP, Natural
+ * High Clarity, Natural Nitrogen Flush, Milky White 3-Layer — and which one a
+ * job runs on is a decision the works makes and prices. The customer ordered
+ * LDPE at a thickness, so that is what the quotation says: `LDPE 60µ`.
+ *
+ * Only LDPE is collapsed. PET, MET PET, Nylon and the rest are different
+ * materials rather than grades of one, and a buyer compares suppliers on
+ * exactly that difference. Nothing here touches the stored name: the grade
+ * still decides the rate, and `needsWhiteBase` still reads "Natural" off it.
  */
 export function filmName(name: string): string {
-  return name
+  const bare = name
+    .replace(/\s*\([^)]*\)\s*/g, ' ')
     .replace(/\s*\d+(\.\d+)?\s*(µm?|microns?|mic)\b/gi, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
+  return /^ldpe\b/i.test(bare) ? 'LDPE' : bare;
 }
 
 /**

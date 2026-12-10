@@ -21,6 +21,17 @@ import { renderQuotationHtml } from './quotation-document.js';
  *
  * A **roll** gets no such line: there is nothing on a reel to count, and a
  * per-piece rate on one would be an invented unit.
+ *
+ * **Every figure here is now whole rupees, at the works' request**, and the
+ * promise that used to govern this file is gone with the decimals: the rate
+ * no longer multiplies back to the line total. Rs. 6.5208 across 21,565
+ * pouches prints as Rs. 7 against a line of Rs. 140,621, which is Rs. 10,334
+ * out. A customer who checks it will not find it adds up, and that is the
+ * works' decision rather than an oversight — these assertions are the record
+ * of it, and of where to come back to if it is ever reversed.
+ *
+ * The one exception is a rate under a rupee, which stays at two places. That
+ * is not taste: rounded it reads "Rs. 0 a pouch", which is not a price.
  */
 const line = (over: Partial<QuotationItem>): QuotationItem =>
   ({
@@ -116,8 +127,8 @@ describe('the rate column', () => {
   it('prints the rate each under the rate per kilogram on a pouch sold by weight', () => {
     const html = renderQuotationHtml(document(line({ pouchType: 'CENTRE_SEAL' })));
 
-    expect(html).toContain('281.24');
-    expect(html).toContain('Rs. 6.52 a pouch');
+    expect(html).toContain('Rs. 281');
+    expect(html).toContain('Rs. 7 a pouch');
   });
 
   /*
@@ -129,9 +140,9 @@ describe('the rate column', () => {
     const html = renderQuotationHtml(document(line({})));
 
     /* The order reads like every other line: the weight, then the pouches. */
-    expect(html).toContain('500.00 kg<span class="sub">21,565 pouches</span>');
-    expect(html).toContain('Rs. 6.5208<span class="unit">/pouch</span>');
-    expect(html).toContain('Rs. 281.24 a kg');
+    expect(html).toContain('500 kg<span class="sub">21,565 pouches</span>');
+    expect(html).toContain('Rs. 7<span class="unit">/pouch</span>');
+    expect(html).toContain('Rs. 281 a kg');
     expect(html).toContain('<th>Rate</th>');
   });
 
@@ -141,7 +152,7 @@ describe('the rate column', () => {
       document(line({ jobKind: 'ROLL', pouchType: null, pouchesPerKg: 0 })),
     );
 
-    expect(html).toContain('281.24');
+    expect(html).toContain('Rs. 281');
     /* Named by the phrase rather than by the markup: every line on the printed
        document carries sub-lines — its structure, its cylinders — so the class
        alone no longer says anything about the rate. */
@@ -174,7 +185,7 @@ describe('the rate column', () => {
       ),
     );
 
-    expect(html).toContain('Rs. 6.5208<span class="unit">/pouch</span>');
+    expect(html).toContain('Rs. 7<span class="unit">/pouch</span>');
   });
 
   /*
@@ -205,5 +216,41 @@ describe('the rate column', () => {
     expect(html).not.toContain('a pouch');
     /* The count itself still prints, and reads as the nought it is. */
     expect(html).toContain('0 pouches');
+  });
+});
+
+/**
+ * The exception, and why it is not a matter of taste.
+ *
+ * The works asked for whole rupees everywhere. A pouch costing forty paise
+ * rounds to nought, and "Rs. 0 a pouch" is not a price — it is a number the
+ * customer can do nothing with except query, and it reads as a broken
+ * document rather than a cheap one. A sub-rupee rate keeps its two places.
+ */
+describe('a pouch that costs less than a rupee', () => {
+  it('keeps its paise rather than printing as free', () => {
+    const html = renderQuotationHtml(
+      document(
+        line({
+          pricingBasis: 'PER_POUCH',
+          quantities: [
+            {
+              id: 'q1',
+              position: 1,
+              quantityKg: 100,
+              ratePerKg: 40,
+              quantityPouches: 10_000,
+              ratePerPouch: 0.4,
+              totalPouches: 10_000,
+              totalAmount: 4_000,
+              costPerPouch: 0.4,
+            },
+          ],
+        } as Partial<QuotationItem>),
+      ),
+    );
+
+    expect(html).toContain('Rs. 0.40');
+    expect(html).not.toContain('Rs. 0<span class="unit">/pouch</span>');
   });
 });

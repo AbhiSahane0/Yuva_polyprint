@@ -1,4 +1,4 @@
-import { formatNumber, formatRs, type Quotation } from '@yuva/shared';
+import { displayMicron, formatNumber, formatRs, type Quotation } from '@yuva/shared';
 import { BASE_CSS } from '../quotation-letterhead.js';
 import { docBand, FAMILY_CSS, foot, letterhead, terms } from './family.js';
 import {
@@ -78,7 +78,7 @@ export function renderStatement(quotation: Quotation): string {
             <span class="sub">${esc(styleOf(item))} &nbsp;·&nbsp; ${formatNumber(item.widthMm, 0)} × ${formatNumber(
               item.heightMm,
               0,
-            )} mm &nbsp;·&nbsp; ${esc(structureOf(item))} &nbsp;·&nbsp; ${formatNumber(item.micron, 0)} micron</span>
+            )} mm &nbsp;·&nbsp; ${esc(structureOf(item))} &nbsp;·&nbsp; ${formatNumber(displayMicron(item.micron), 0)} micron</span>
           </td>
           <td class="print">${
             esc(coloursOf(item)) ||

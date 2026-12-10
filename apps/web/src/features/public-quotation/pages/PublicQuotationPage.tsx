@@ -1,7 +1,13 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Check, Download, FileText, X } from 'lucide-react';
-import { formatNumber, formatRs, type PublicQuotation } from '@yuva/shared';
+import {
+  displayMicron,
+  formatNumber,
+  formatRateRs,
+  formatRs,
+  type PublicQuotation,
+} from '@yuva/shared';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Textarea } from '@/components/ui/Field';
 import { Logo } from '@/components/ui/Logo';
@@ -177,13 +183,21 @@ function QuotationBody({
                 </div>
                 <p className="text-ink-500 mt-0.5 text-sm">
                   {item.description} · {formatNumber(item.widthMm)} × {formatNumber(item.heightMm)}{' '}
-                  mm · {formatNumber(item.micron)}µ · {item.colours} colour
+                  mm · {formatNumber(displayMicron(item.micron))}µ · {item.colours} colour
                   {item.colours === 1 ? '' : 's'}
                 </p>
                 <p className="text-ink-500 mt-1 text-sm tabular-nums">
+                  {/*
+                    The same rounding the printed quotation uses, through the
+                    same helper — see `formatRateRs`. The two disagreed: the
+                    PDF said Rs. 306 a kilogram where this page said
+                    Rs. 305.68, on one quotation, in front of one customer,
+                    who is reading both because the email carries the page and
+                    the page carries the PDF.
+                  */}
                   {perPouch
-                    ? `${formatNumber(item.quantityPouches)} pcs at ${formatRs(item.ratePerPouch, 2)} each`
-                    : `${formatNumber(item.quantityKg)} kg at ${formatRs(item.ratePerKg, 2)} per kg`}
+                    ? `${formatNumber(item.quantityPouches)} pcs at ${formatRateRs(item.ratePerPouch)} each`
+                    : `${formatNumber(item.quantityKg, 0)} kg at ${formatRateRs(item.ratePerKg)} per kg`}
                   {item.cylinderCost > 0 ? ` · cylinders ${formatRs(item.cylinderCost)}` : ''}
                 </p>
               </li>
@@ -303,6 +317,16 @@ function AnswerForm({
   const [personRole, setPersonRole] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
+  /*
+   * The server's own objections, against the field each belongs to.
+   *
+   * Without this the only thing a customer sees when they leave the
+   * designation blank is the envelope's summary — "Validation failed" — which
+   * says nothing about which box to fill. The messages in the schema are
+   * written to be read by the customer; this is what puts them where they
+   * can be.
+   */
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   const respond = useRespondToQuotation(token);
   const accepting = mode === 'ACCEPTED';
@@ -311,17 +335,26 @@ function AnswerForm({
     event.preventDefault();
     if (mode === 'idle') return;
     setError(null);
+    setFieldErrors({});
 
     respond.mutate(
       { decision: mode, personName, personRole, note },
       {
         onSuccess: onAnswered,
-        onError: (cause) =>
+        onError: (cause) => {
+          const fields = cause instanceof ApiClientError ? cause.fields : {};
+          setFieldErrors(fields);
+          /* A message above the buttons only when nothing is marked below. */
+          if (Object.keys(fields).length > 0) {
+            setError(null);
+            return;
+          }
           setError(
             cause instanceof ApiClientError
               ? cause.message
               : 'That did not go through. Please try again, or get in touch with the office.',
-          ),
+          );
+        },
       },
     );
   }
@@ -359,28 +392,40 @@ function AnswerForm({
           </p>
           <p className="text-ink-500 mt-1 text-sm">
             {accepting
-              ? 'So that we know who to thank, and who agreed to it.'
+              ? 'Your name and designation go on the record with it.'
               : 'A line about why helps us quote you better next time.'}
           </p>
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Your name" htmlFor="personName" required>
+          <Field label="Your name" htmlFor="personName" required error={fieldErrors.personName}>
             <Input
               id="personName"
               autoComplete="name"
               autoFocus
+              required
+              invalid={Boolean(fieldErrors.personName)}
               value={personName}
               onChange={(event) => setPersonName(event.target.value)}
               placeholder="Sunil Kale"
             />
           </Field>
-          <Field label="Your role" htmlFor="personRole" hint="Optional">
+          {/* Required, like the name: the office has to know whether a buyer
+              or a director agreed to the figure before it starts buying. */}
+          <Field
+            label="Your designation"
+            htmlFor="personRole"
+            required
+            error={fieldErrors.personRole}
+          >
             <Input
               id="personRole"
+              autoComplete="organization-title"
+              required
+              invalid={Boolean(fieldErrors.personRole)}
               value={personRole}
               onChange={(event) => setPersonRole(event.target.value)}
-              placeholder="Purchase"
+              placeholder="Purchase Manager"
             />
           </Field>
         </div>
@@ -389,11 +434,14 @@ function AnswerForm({
           label={accepting ? 'Anything to tell us?' : 'Why not?'}
           htmlFor="note"
           required={!accepting}
+          error={fieldErrors.note}
           hint={accepting ? 'Optional' : undefined}
         >
           <Textarea
             id="note"
             rows={3}
+            required={!accepting}
+            invalid={Boolean(fieldErrors.note)}
             value={note}
             onChange={(event) => setNote(event.target.value)}
             placeholder={

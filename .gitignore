@@ -58,3 +58,8 @@ apps/web/public/_dev/
 # Quotation designs rendered for the client to approve. Regenerated from the
 # templates on demand, and they carry a real customer's figures.
 quotation-designs/
+
+# The job-data template carrying the works' own jobs. Rebuilt by
+# `docs/import-templates/fill-template.py`, and it holds every customer's
+# contact person, mobile, address and GSTIN — this repository is public.
+docs/import-templates/yuva-job-data-filled.xlsx

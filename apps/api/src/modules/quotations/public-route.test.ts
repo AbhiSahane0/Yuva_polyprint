@@ -47,9 +47,12 @@ describe('the customer’s link', () => {
    * worth keeping.
    */
   it('refuses a refusal with no reason', async () => {
-    const response = await request(app)
-      .post(`/api/public/quotations/${SHAPED}/respond`)
-      .send({ decision: 'DECLINED', personName: 'Sunil Kale', note: '' });
+    const response = await request(app).post(`/api/public/quotations/${SHAPED}/respond`).send({
+      decision: 'DECLINED',
+      personName: 'Sunil Kale',
+      personRole: 'Purchase Manager',
+      note: '',
+    });
 
     expect(response.status).toBe(422);
     expect(JSON.stringify(response.body)).toContain('why');

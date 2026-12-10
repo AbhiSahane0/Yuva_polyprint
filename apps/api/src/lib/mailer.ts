@@ -26,8 +26,52 @@ export interface SendEmailInput {
   subject: string;
   html: string;
   text: string;
+  /**
+   * A name to put in front of the sending address, in place of the configured
+   * one. The address itself cannot change — see `senderWithName`.
+   */
+  fromName?: string | undefined;
   replyTo?: string | undefined;
   attachments?: Attachment[];
+}
+
+/** The bare address out of `Name <addr>`, or the whole string when that is all it is. */
+function addressOf(from: string): string {
+  const match = /<([^>]+)>/.exec(from);
+  return (match?.[1] ?? from).trim();
+}
+
+/** The name in front of it, if there is one. `Yuva Polyprint <info@…>` -> `Yuva Polyprint`. */
+export function senderDisplayName(): string | null {
+  const from = env.MAIL_FROM.trim();
+  if (!from.includes('<')) return null;
+  const name = from.slice(0, from.indexOf('<')).trim().replace(/^"|"$/g, '');
+  return name || null;
+}
+
+/**
+ * **The configured sender, wearing somebody else's name.**
+ *
+ * Resend will only accept a `from` on a domain verified with them, and every
+ * receiving server checks the same thing through SPF and DKIM — so a message
+ * this app sends can never actually come *from* a customer's address, however
+ * it is addressed. Attempting it gets the message rejected by Resend, and
+ * would be rejected by Gmail as spoofing if it were not.
+ *
+ * What can be done, and is what every ticketing system does, is carry the
+ * customer's name in the display part — which is the half an inbox shows in
+ * its list — and point replies at them. This builds that `from`.
+ *
+ * The name is stripped of the characters that delimit an address header.
+ * Customer names are typed by the office rather than the customer, but a stray
+ * `<` in one would still make the header ambiguous.
+ */
+export function senderWithName(name: string): string {
+  const clean = name
+    .replace(/[<>"@,;:\\\r\n]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return clean ? `"${clean}" <${addressOf(env.MAIL_FROM)}>` : env.MAIL_FROM;
 }
 
 /** Whether mail is configured at all. Lets callers fail with a useful message. */
@@ -99,7 +143,7 @@ export async function sendEmail(input: SendEmailInput): Promise<string | null> {
   }
 
   const payload = {
-    from: env.MAIL_FROM,
+    from: input.fromName ? senderWithName(input.fromName) : env.MAIL_FROM,
     to: input.to,
     ...(input.cc && input.cc.length > 0 ? { cc: input.cc } : {}),
     ...(input.replyTo ? { reply_to: input.replyTo } : {}),
