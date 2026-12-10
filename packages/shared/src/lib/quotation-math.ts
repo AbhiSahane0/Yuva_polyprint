@@ -27,6 +27,30 @@ export function totalMicron(layer: number, polyMicron: number): number {
   return layer === 2 ? 12 + polyMicron + 2 : 12 + 12 + polyMicron + 2;
 }
 
+/** The step a laminate's thickness is quoted in. */
+const MICRON_STEP = 5;
+
+/**
+ * **The thickness as a customer is told it, to the nearest five microns.**
+ *
+ * `totalMicron` is exact and stays exact — it sets the weight of every pouch
+ * when a ply has no density on record, so rounding it would move money. This
+ * is for the printed line only.
+ *
+ * The works quotes laminates in round numbers, as the trade does: 65, 75, 100.
+ * A 72µ poly comes to 12 + 72 + 2 and prints as "86 micron", which reads as a
+ * specification nobody ordered.
+ *
+ * Note that the printed total has never matched the plies printed beside it,
+ * and still does not: the 2µ of adhesive is in the total but is not a ply, so
+ * "PET 12µ + LDPE 72µ" has always summed to 84 against a stated 86. Rounding
+ * moves that gap about; it does not create it.
+ */
+export function displayMicron(micron: number): number {
+  if (!Number.isFinite(micron) || micron <= 0) return 0;
+  return Math.round(micron / MICRON_STEP) * MICRON_STEP;
+}
+
 /**
  * Yield allowance, for a structure whose plies have no density on record.
  *

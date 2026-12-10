@@ -1,4 +1,5 @@
 import {
+  displayMicron,
   formatNumber,
   formatRateRs,
   formatRs,
@@ -311,7 +312,7 @@ export function renderQuotationHtml(quotation: Quotation): string {
               0,
             )} x ${formatNumber(item.heightMm, 0)} mm · ${esc(
               structureOf(item),
-            )} · ${formatNumber(item.micron, 0)} micron</span>
+            )} · ${formatNumber(displayMicron(item.micron), 0)} micron</span>
           </td>
           <td class="print">${printing}</td>
           <td class="order num">${order}</td>

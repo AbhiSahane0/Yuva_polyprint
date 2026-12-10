@@ -1,7 +1,13 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Check, Download, FileText, X } from 'lucide-react';
-import { formatNumber, formatRateRs, formatRs, type PublicQuotation } from '@yuva/shared';
+import {
+  displayMicron,
+  formatNumber,
+  formatRateRs,
+  formatRs,
+  type PublicQuotation,
+} from '@yuva/shared';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Textarea } from '@/components/ui/Field';
 import { Logo } from '@/components/ui/Logo';
@@ -177,7 +183,7 @@ function QuotationBody({
                 </div>
                 <p className="text-ink-500 mt-0.5 text-sm">
                   {item.description} · {formatNumber(item.widthMm)} × {formatNumber(item.heightMm)}{' '}
-                  mm · {formatNumber(item.micron)}µ · {item.colours} colour
+                  mm · {formatNumber(displayMicron(item.micron))}µ · {item.colours} colour
                   {item.colours === 1 ? '' : 's'}
                 </p>
                 <p className="text-ink-500 mt-1 text-sm tabular-nums">

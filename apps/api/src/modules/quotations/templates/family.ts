@@ -1,4 +1,10 @@
-import { formatNumber, formatRs, type Quotation, type QuotationItem } from '@yuva/shared';
+import {
+  displayMicron,
+  formatNumber,
+  formatRs,
+  type Quotation,
+  type QuotationItem,
+} from '@yuva/shared';
 import { COMPANY, mark, paymentQr } from '../quotation-letterhead.js';
 import {
   chargesCylinders,
@@ -48,7 +54,7 @@ export function specRows(item: QuotationItem): string {
   return [
     row('Size', `${formatNumber(item.widthMm, 0)} × ${formatNumber(item.heightMm, 0)} mm`),
     row('Structure', esc(structureOf(item))),
-    row('Thickness', `${formatNumber(item.micron, 0)} micron`),
+    row('Thickness', `${formatNumber(displayMicron(item.micron), 0)} micron`),
     row(
       'Printing',
       esc(coloursOf(item)) || `${item.cylinderCount} colour${item.cylinderCount === 1 ? '' : 's'}`,
