@@ -311,6 +311,16 @@ function AnswerForm({
   const [personRole, setPersonRole] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
+  /*
+   * The server's own objections, against the field each belongs to.
+   *
+   * Without this the only thing a customer sees when they leave the
+   * designation blank is the envelope's summary — "Validation failed" — which
+   * says nothing about which box to fill. The messages in the schema are
+   * written to be read by the customer; this is what puts them where they
+   * can be.
+   */
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   const respond = useRespondToQuotation(token);
   const accepting = mode === 'ACCEPTED';
@@ -319,17 +329,26 @@ function AnswerForm({
     event.preventDefault();
     if (mode === 'idle') return;
     setError(null);
+    setFieldErrors({});
 
     respond.mutate(
       { decision: mode, personName, personRole, note },
       {
         onSuccess: onAnswered,
-        onError: (cause) =>
+        onError: (cause) => {
+          const fields = cause instanceof ApiClientError ? cause.fields : {};
+          setFieldErrors(fields);
+          /* A message above the buttons only when nothing is marked below. */
+          if (Object.keys(fields).length > 0) {
+            setError(null);
+            return;
+          }
           setError(
             cause instanceof ApiClientError
               ? cause.message
               : 'That did not go through. Please try again, or get in touch with the office.',
-          ),
+          );
+        },
       },
     );
   }
@@ -367,28 +386,40 @@ function AnswerForm({
           </p>
           <p className="text-ink-500 mt-1 text-sm">
             {accepting
-              ? 'So that we know who to thank, and who agreed to it.'
+              ? 'Your name and designation go on the record with it.'
               : 'A line about why helps us quote you better next time.'}
           </p>
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Your name" htmlFor="personName" required>
+          <Field label="Your name" htmlFor="personName" required error={fieldErrors.personName}>
             <Input
               id="personName"
               autoComplete="name"
               autoFocus
+              required
+              invalid={Boolean(fieldErrors.personName)}
               value={personName}
               onChange={(event) => setPersonName(event.target.value)}
               placeholder="Sunil Kale"
             />
           </Field>
-          <Field label="Your role" htmlFor="personRole" hint="Optional">
+          {/* Required, like the name: the office has to know whether a buyer
+              or a director agreed to the figure before it starts buying. */}
+          <Field
+            label="Your designation"
+            htmlFor="personRole"
+            required
+            error={fieldErrors.personRole}
+          >
             <Input
               id="personRole"
+              autoComplete="organization-title"
+              required
+              invalid={Boolean(fieldErrors.personRole)}
               value={personRole}
               onChange={(event) => setPersonRole(event.target.value)}
-              placeholder="Purchase"
+              placeholder="Purchase Manager"
             />
           </Field>
         </div>
@@ -397,11 +428,14 @@ function AnswerForm({
           label={accepting ? 'Anything to tell us?' : 'Why not?'}
           htmlFor="note"
           required={!accepting}
+          error={fieldErrors.note}
           hint={accepting ? 'Optional' : undefined}
         >
           <Textarea
             id="note"
             rows={3}
+            required={!accepting}
+            invalid={Boolean(fieldErrors.note)}
             value={note}
             onChange={(event) => setNote(event.target.value)}
             placeholder={

@@ -1294,10 +1294,15 @@ export const quotationTokenParamSchema = z.object({
 /**
  * Accepting or declining, as the customer fills it in.
  *
- * The name is required on both. "The company accepted" is not a person, and
- * the whole worth of this record a year later is that it names one. The role
- * is optional because plenty of people who sign off a quotation would struggle
- * to put a title to what they do.
+ * The name and the designation are both required, on both answers. "The
+ * company accepted" is not a person, and the whole worth of this record a year
+ * later is that it names one and says what they were: a purchase assistant and
+ * a director agreeing to the same figure are not the same event, and the office
+ * has to know which it was before it starts buying film.
+ *
+ * Answers recorded before the works asked for a designation carry an empty one,
+ * so everything that displays it still copes with a blank. Required here
+ * governs what gets written from now on; it does not rewrite what was.
  *
  * A declining customer must say why, on the same reasoning as the office's own
  * outcome form: "they said no" teaches nothing, and the reason is the only
@@ -1306,8 +1311,22 @@ export const quotationTokenParamSchema = z.object({
 export const respondToQuotationSchema = z
   .object({
     decision: z.enum(['ACCEPTED', 'DECLINED']),
-    personName: z.string().trim().min(2, 'Please give your name').max(120, 'That name is too long'),
-    personRole: z.string().trim().max(120).default(''),
+    /*
+     * The `error` on each is for the field arriving missing rather than empty.
+     * Zod's own words for that are "expected string, received undefined",
+     * which is a sentence for a developer; a customer reads these on the page
+     * beside the box, so both cases have to say the same plain thing.
+     */
+    personName: z
+      .string({ error: 'Please give your name' })
+      .trim()
+      .min(2, 'Please give your name')
+      .max(120, 'That name is too long'),
+    personRole: z
+      .string({ error: 'Please give your designation' })
+      .trim()
+      .min(2, 'Please give your designation')
+      .max(120, 'That designation is too long'),
     /** A note with an acceptance; the reason with a refusal. */
     note: z.string().trim().max(1000).default(''),
   })

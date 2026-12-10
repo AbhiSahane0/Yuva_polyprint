@@ -120,27 +120,82 @@ describe('answering it', () => {
     expect(screen.getByLabelText(/Your name/)).toBeTruthy();
   });
 
-  it('sends the acceptance with the name they typed', () => {
+  it('sends the acceptance with the name and designation they typed', () => {
     show();
     fireEvent.click(screen.getByRole('button', { name: /Accept this quotation/ }));
     fireEvent.change(screen.getByLabelText(/Your name/), { target: { value: 'Sunil Kale' } });
-    fireEvent.change(screen.getByLabelText(/Your role/), { target: { value: 'Purchase' } });
+    fireEvent.change(screen.getByLabelText(/Your designation/), {
+      target: { value: 'Purchase Manager' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm acceptance' }));
 
     expect(respond.mutate).toHaveBeenCalledWith(
       expect.objectContaining({
         decision: 'ACCEPTED',
         personName: 'Sunil Kale',
-        personRole: 'Purchase',
+        personRole: 'Purchase Manager',
       }),
       expect.anything(),
     );
+  });
+
+  /*
+   * Both are asked for, and the browser is told so.
+   *
+   * The office wanted a name and a designation against every answer, so a
+   * quotation accepted a year ago still says who agreed to it and what they
+   * were. `respondToQuotationSchema` is what actually enforces it — these two
+   * mark the boxes so a customer is stopped at the form rather than by the
+   * server.
+   */
+  it('will not take an answer without a name or a designation', () => {
+    show();
+    fireEvent.click(screen.getByRole('button', { name: /Accept this quotation/ }));
+
+    expect(screen.getByLabelText(/Your name/).hasAttribute('required')).toBe(true);
+    expect(screen.getByLabelText(/Your designation/).hasAttribute('required')).toBe(true);
+
+    /* And the browser acts on it: a name alone does not get sent. */
+    fireEvent.change(screen.getByLabelText(/Your name/), { target: { value: 'Sunil Kale' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm acceptance' }));
+
+    expect(respond.mutate).not.toHaveBeenCalled();
+  });
+
+  /*
+   * The envelope's own summary is "Validation failed", which tells a customer
+   * nothing about which box to fill. The schema's message has to reach the
+   * field it is about.
+   */
+  it('puts the server’s objection against the field it is about', () => {
+    respond.mutate.mockImplementation(
+      (_input: unknown, options: { onError: (cause: unknown) => void }) => {
+        options.onError(
+          new ApiClientError('Validation failed', 'VALIDATION_ERROR', 422, {
+            personRole: 'Please give your designation',
+          }),
+        );
+      },
+    );
+
+    show();
+    fireEvent.click(screen.getByRole('button', { name: /Accept this quotation/ }));
+    fireEvent.change(screen.getByLabelText(/Your name/), { target: { value: 'Sunil Kale' } });
+    /* A single letter clears the browser's check and fails the schema's. */
+    fireEvent.change(screen.getByLabelText(/Your designation/), { target: { value: 'x' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm acceptance' }));
+
+    expect(screen.getByText('Please give your designation')).toBeTruthy();
+    expect(screen.queryByText('Validation failed')).toBeNull();
   });
 
   it('takes a refusal down the other path', () => {
     show();
     fireEvent.click(screen.getByRole('button', { name: /Not this time/ }));
     fireEvent.change(screen.getByLabelText(/Your name/), { target: { value: 'Sunil Kale' } });
+    fireEvent.change(screen.getByLabelText(/Your designation/), {
+      target: { value: 'Purchase Manager' },
+    });
     fireEvent.change(screen.getByLabelText(/Why not/), {
       target: { value: 'Rate is above our budget.' },
     });
