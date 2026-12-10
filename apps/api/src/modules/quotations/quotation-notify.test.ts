@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { PublicQuotationResponse, Quotation } from '@yuva/shared';
 import {
+  acceptanceAlertSender,
   acceptanceAlertSubject,
   acceptanceWhatsAppToOffice,
   acceptedTemplateVariables,
+  customerEmail,
   customerWhatsAppNumber,
   buildAcceptanceAlertEmail,
   buildCustomerConfirmationEmail,
@@ -172,5 +174,46 @@ describe('the number a confirmation is addressed to', () => {
     expect(customerWhatsAppNumber({ mobile: '' })).toBeNull();
     expect(customerWhatsAppNumber({ mobile: 'NA' })).toBeNull();
     expect(customerWhatsAppNumber({ mobile: '02425 223344' })).toBeNull();
+  });
+});
+
+/**
+ * Who the works' alert comes from.
+ *
+ * The office wanted it to arrive as though the customer had sent it. What is
+ * pinned here is the honest half of that: the name in front, and a Reply that
+ * reaches the customer rather than the works' own info box. The address itself
+ * is not this module's to choose — see `senderWithName` in the mailer for why
+ * it cannot be.
+ */
+describe('who the alert comes from', () => {
+  it('puts the customer in front of the works', () => {
+    const sender = acceptanceAlertSender(
+      { customerName: 'A S Agro', email: 'purchase@asagro.in' },
+      'Yuva Polyprint',
+    );
+
+    expect(sender.fromName).toBe('A S Agro via Yuva Polyprint');
+    expect(sender.replyTo).toBe('purchase@asagro.in');
+  });
+
+  /* A bare address in MAIL_FROM carries no name to be "via". */
+  it('lets the customer stand alone when the sender has no name', () => {
+    expect(acceptanceAlertSender({ customerName: 'A S Agro', email: 'NA' }, null).fromName).toBe(
+      'A S Agro',
+    );
+  });
+
+  /* Null, not 'NA': the caller falls back to MAIL_REPLY_TO, and a reply that
+     goes to the works is better than one that bounces. */
+  it('asks for no reply address when the quotation has no email', () => {
+    expect(
+      acceptanceAlertSender({ customerName: 'A S Agro', email: 'NA' }, 'Yuva').replyTo,
+    ).toBeNull();
+    expect(
+      acceptanceAlertSender({ customerName: 'A S Agro', email: '  ' }, 'Yuva').replyTo,
+    ).toBeNull();
+    expect(customerEmail({ email: 'NA' })).toBeNull();
+    expect(customerEmail({ email: ' sales@asagro.in ' })).toBe('sales@asagro.in');
   });
 });

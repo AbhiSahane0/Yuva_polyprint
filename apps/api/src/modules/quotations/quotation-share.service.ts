@@ -10,13 +10,14 @@ import { normaliseMobile } from '@yuva/shared';
 import { prisma } from '../../lib/prisma.js';
 import { logger } from '../../lib/logger.js';
 import { env } from '../../config/env.js';
-import { isMailConfigured, sendEmail } from '../../lib/mailer.js';
+import { isMailConfigured, sendEmail, senderDisplayName } from '../../lib/mailer.js';
 import { isWhatsAppConfigured, sendWhatsApp } from '../../lib/whatsapp.js';
 import { ApiError } from '../../utils/api-error.js';
 import { getQuotationById } from './quotation.service.js';
 import { hashToken } from './quotation-link.js';
 import { quotedTier, toPublicQuotation } from './public-quotation.js';
 import {
+  acceptanceAlertSender,
   acceptanceAlertSubject,
   acceptanceWhatsAppToOffice,
   acceptedTemplateVariables,
@@ -24,6 +25,7 @@ import {
   buildCustomerConfirmationEmail,
   confirmationSubject,
   confirmationWhatsAppToCustomer,
+  customerEmail,
   customerWhatsAppNumber,
 } from './quotation-notify.js';
 
@@ -266,12 +268,21 @@ async function notify(
 
   if (isMailConfigured() && env.OFFICE_ALERT_EMAIL) {
     const { text, html } = buildAcceptanceAlertEmail(quotation, response, total);
+    /*
+     * In the customer's name, answering to the customer. The address stays the
+     * verified one, because it has to — see `acceptanceAlertSender`, which
+     * explains what "from the customer" can honestly mean. With no email on
+     * the quotation, replies go where they went before: `MAIL_REPLY_TO`.
+     */
+    const sender = acceptanceAlertSender(quotation, senderDisplayName());
     jobs.push(
       sendEmail({
         to: [env.OFFICE_ALERT_EMAIL],
         subject: acceptanceAlertSubject(quotation, response),
         text,
         html,
+        fromName: sender.fromName,
+        replyTo: sender.replyTo ?? env.MAIL_REPLY_TO,
       }),
     );
   }
@@ -302,7 +313,7 @@ async function notify(
    * receive, and a customer who has just said no does not need a receipt for
    * it. The office hears about it either way.
    */
-  if (accepted && isMailConfigured() && quotation.email && quotation.email !== 'NA') {
+  if (accepted && isMailConfigured() && customerEmail(quotation)) {
     const { text, html } = buildCustomerConfirmationEmail(quotation, response, total);
     jobs.push(
       sendEmail({
