@@ -20,6 +20,7 @@
     "clean": "rm -rf dist src/generated *.tsbuildinfo",
     "postinstall": "prisma generate",
     "import:legacy": "tsx scripts/import-legacy-jobs.ts",
+    "dump:template-data": "tsx scripts/dump-jobs-for-template.ts",
     "schema:docs": "tsx scripts/generate-schema-docs.ts",
     "seed:materials": "tsx scripts/seed-materials.ts",
     "seed:ldpe-films": "tsx scripts/seed-ldpe-films.ts",
