@@ -86,7 +86,7 @@ export default function ProductionRunPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
-  const canEdit = canAccess(user, 'jobs');
+  const canEdit = canAccess(user, 'production');
 
   const { data: card, isPending, isError } = useProductionOrder(id ?? null);
   const { data: master } = useCostingMasterData();

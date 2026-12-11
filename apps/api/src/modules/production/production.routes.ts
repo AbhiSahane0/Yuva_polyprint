@@ -22,8 +22,9 @@ const stageParamSchema = z.object({ stageId: z.string().min(1) });
  * Reading is open to anyone signed in — a job card is the floor's own document
  * and the office watches it from the other side of the wall.
  *
- * Writing needs `jobs`, the same permission job sheets use: both are records of
- * what a run actually did, kept by the same people.
+ * Writing needs `production`, the module this screen is. What the run
+ * CONSUMED is a job sheet, behind `jobSheets` — a different document kept by
+ * different people.
  */
 router.get('/', validate({ query: listProductionQuerySchema }), asyncHandler(controller.list));
 /*

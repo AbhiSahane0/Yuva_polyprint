@@ -12,10 +12,8 @@ const router = Router();
  * and what each machine is in for is the whole works' question — the floor
  * plans its week around it as much as the office does.
  *
- * Booking needs `jobs`, the same permission as raising a job card, and
- * deliberately not a module of its own: planning is deciding when to raise the
- * card, made at the same desk by the same person. A separate permission would
- * be one more box to tick for one more half of one job.
+ * Booking needs `planning`, the module this screen is: deciding when to raise
+ * a card is its own job, done at its own desk, and the tick list says so.
  */
 router.get('/', validate({ query: planningQuerySchema }), asyncHandler(controller.board));
 /* Before /:id, or "machines" is read as an order id. */

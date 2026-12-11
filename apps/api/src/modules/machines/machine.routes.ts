@@ -18,8 +18,9 @@ const router = Router();
  * twenty times a day, and the point of the screen is that nobody has to walk
  * over and look.
  *
- * Putting a machine down needs `jobs`, the same permission as recording a
- * stage: it stops work on that machine, which is a fact about production.
+ * Putting a machine down needs `machines`, the tick that opens this screen:
+ * it stops work on that machine, and whoever watches the machines is who
+ * knows.
  *
  * The machines themselves — their names, speeds and power — stay on the
  * Costing screen behind `rates`, because that is what they are for. This
@@ -30,14 +31,14 @@ router.get('/:id/history', validate({ params: idParamSchema }), asyncHandler(con
 
 router.post(
   '/maintenance',
-  requireModule('resources'),
+  requireModule('machines'),
   validate({ body: startMaintenanceSchema }),
   asyncHandler(controller.start),
 );
 
 router.post(
   '/maintenance/:id/end',
-  requireModule('resources'),
+  requireModule('machines'),
   validate({ params: idParamSchema, body: endMaintenanceSchema }),
   asyncHandler(controller.end),
 );

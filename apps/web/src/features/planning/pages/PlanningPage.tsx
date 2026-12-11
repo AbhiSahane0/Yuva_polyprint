@@ -96,7 +96,7 @@ function MaterialCell({ row }: { row: PlanningRow }) {
 export default function PlanningPage() {
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
-  const canPlan = canAccess(user, 'jobs');
+  const canPlan = canAccess(user, 'planning');
 
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');

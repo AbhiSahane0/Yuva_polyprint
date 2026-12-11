@@ -63,6 +63,27 @@ describe('application shell', () => {
     expect(screen.queryByRole('link', { name: /users/i })).not.toBeInTheDocument();
   });
 
+  /*
+   * Job cards and job sheets shared one tick, and so did machines and
+   * employees, so a supervisor could not be given the card without the costed
+   * sheet. Each is its own tick now, and the sidebar is where that shows.
+   */
+  it('opens job cards without opening job sheets', async () => {
+    signInAs({ modules: ['jobCards'] });
+    render(<App />);
+
+    expect(await screen.findByRole('link', { name: /job cards/i })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /job sheets/i })).not.toBeInTheDocument();
+  });
+
+  it('opens employees without opening machines', async () => {
+    signInAs({ modules: ['employees'] });
+    render(<App />);
+
+    expect(await screen.findByRole('link', { name: /employees/i })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /machines/i })).not.toBeInTheDocument();
+  });
+
   it('gives an admin every section plus user management', async () => {
     signInAs({ isAdmin: true, modules: [] });
     render(<App />);

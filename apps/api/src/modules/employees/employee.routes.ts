@@ -17,7 +17,7 @@ const router = Router();
  * a job card is the whole point of this module, and gating the list would leave
  * the floor typing names by hand on the one screen it was built for.
  *
- * Writing needs `jobs`, the permission the floor's own records use. Adding an
+ * Writing needs `employees`, the tick that opens this screen. Adding an
  * operator is a supervisor's act, and it moves no money — the wage stays on the
  * costing role, behind `rates`, where it was.
  */
@@ -26,14 +26,14 @@ router.get('/:id', validate({ params: idParamSchema }), asyncHandler(controller.
 
 router.post(
   '/',
-  requireModule('resources'),
+  requireModule('employees'),
   validate({ body: createEmployeeSchema }),
   asyncHandler(controller.create),
 );
 
 router.patch(
   '/:id',
-  requireModule('resources'),
+  requireModule('employees'),
   validate({ params: idParamSchema, body: updateEmployeeSchema }),
   asyncHandler(controller.update),
 );
@@ -41,7 +41,7 @@ router.patch(
 /* Only somebody nobody's work names — see the service. */
 router.delete(
   '/:id',
-  requireModule('resources'),
+  requireModule('employees'),
   validate({ params: idParamSchema }),
   asyncHandler(controller.remove),
 );

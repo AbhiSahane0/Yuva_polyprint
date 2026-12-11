@@ -68,7 +68,7 @@ function Figure({ label, value, tone }: { label: string; value: string; tone?: '
 export default function MachinesPage() {
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
-  const canEdit = canAccess(user, 'jobs');
+  const canEdit = canAccess(user, 'machines');
 
   const [editing, setEditing] = useState<MachineCard | null>(null);
   const { data, isLoading } = useMachineBoard({ days: 14 });

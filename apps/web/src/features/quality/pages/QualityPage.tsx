@@ -84,7 +84,7 @@ function Stat({
  */
 export default function QualityPage() {
   const user = useAuthStore((state) => state.user);
-  const canEdit = canAccess(user, 'jobs');
+  const canEdit = canAccess(user, 'production');
 
   const [search, setSearch] = useState('');
   const [severity, setSeverity] = useState('');

@@ -18,8 +18,10 @@ export const APP_MODULES = [
   'planning',
   'production',
   'cylinders',
-  'jobs',
-  'resources',
+  'jobCards',
+  'jobSheets',
+  'machines',
+  'employees',
 ] as const;
 
 export type AppModule = (typeof APP_MODULES)[number];
@@ -40,8 +42,10 @@ export const MODULE_LABELS: Record<AppModule, string> = {
   planning: 'Planning',
   production: 'Production & Quality',
   cylinders: 'Cylinder register',
-  jobs: 'Job cards & sheets',
-  resources: 'Machines & Employees',
+  jobCards: 'Job cards',
+  jobSheets: 'Job sheets',
+  machines: 'Machines',
+  employees: 'Employees',
 };
 
 /**
@@ -51,6 +55,9 @@ export const MODULE_LABELS: Record<AppModule, string> = {
  * customer whose artwork it is, and Quality is the same stage as Production —
  * so the tick list says which screens a tick actually turns on rather than
  * leaving the owner to find out by unticking it.
+ *
+ * Where a module opens one screen the section repeats the label, and the tick
+ * list leaves the line off rather than printing the name twice.
  */
 export const MODULE_SECTIONS: Record<AppModule, string> = {
   customers: 'Customers, Designs',
@@ -64,8 +71,10 @@ export const MODULE_SECTIONS: Record<AppModule, string> = {
   planning: 'Planning',
   production: 'Production, Quality & waste',
   cylinders: 'Cylinder register',
-  jobs: 'Job cards, Job sheets',
-  resources: 'Machines, Employees',
+  jobCards: 'Job cards, and recording a stage on the floor',
+  jobSheets: 'Job sheets',
+  machines: 'Machines, and their maintenance',
+  employees: 'Employees',
 };
 
 /** Narrows an arbitrary string to a module key. */

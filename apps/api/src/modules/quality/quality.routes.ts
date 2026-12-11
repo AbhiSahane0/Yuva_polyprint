@@ -17,9 +17,9 @@ const router = Router();
  * is still wrong is the whole works' question — the floor is who fixes most of
  * it, and hiding the figures from them is how a waste rate stays where it is.
  *
- * Raising and closing needs `jobs`, the same permission as recording a stage:
- * an issue is a fact about a run, and the machine screen raises them through
- * the same call.
+ * Raising and closing needs `production`, the same permission as recording a
+ * stage: an issue is a fact about a run, and the machine screen raises them
+ * through the same call.
  */
 router.get('/', validate({ query: qualityQuerySchema }), asyncHandler(controller.board));
 /* Before /:id, or "cards" is read as an issue id. */

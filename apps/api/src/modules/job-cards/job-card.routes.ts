@@ -34,21 +34,21 @@ router.get('/:id/print', validate({ params: idParamSchema }), asyncHandler(contr
 
 router.post(
   '/',
-  requireModule('jobs'),
+  requireModule('jobCards'),
   validate({ body: jobCardSchema }),
   asyncHandler(controller.create),
 );
 
 router.patch(
   '/:id',
-  requireModule('jobs'),
+  requireModule('jobCards'),
   validate({ params: idParamSchema, body: updateJobCardSchema }),
   asyncHandler(controller.update),
 );
 
 router.delete(
   '/:id',
-  requireModule('jobs'),
+  requireModule('jobCards'),
   validate({ params: idParamSchema }),
   asyncHandler(controller.remove),
 );
