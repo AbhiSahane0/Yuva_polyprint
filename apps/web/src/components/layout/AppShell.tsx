@@ -95,8 +95,8 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { to: '/cylinders', label: 'Cylinder register', icon: Disc3, module: 'cylinders' },
       /* Two documents, in the order the paper travels: the card is written
          before the run and handed out, the sheet after it and costed. */
-      { to: '/job-cards', label: 'Job cards', icon: ClipboardList, module: 'jobs' },
-      { to: '/job-sheets', label: 'Job sheets', icon: Receipt, module: 'jobs' },
+      { to: '/job-cards', label: 'Job cards', icon: ClipboardList, module: 'jobCards' },
+      { to: '/job-sheets', label: 'Job sheets', icon: Receipt, module: 'jobSheets' },
       /* The same stage as Production, so the same tick. */
       { to: '/quality', label: 'Quality & waste', icon: ShieldAlert, module: 'production' },
     ],
@@ -106,8 +106,8 @@ const NAV: { group: string; items: NavItem[] }[] = [
        wireframe groups them this way and so does docs/flow.md. */
     group: 'Resources',
     items: [
-      { to: '/machines', label: 'Machines', icon: Cog, module: 'resources' },
-      { to: '/employees', label: 'Employees', icon: HardHat, module: 'resources' },
+      { to: '/machines', label: 'Machines', icon: Cog, module: 'machines' },
+      { to: '/employees', label: 'Employees', icon: HardHat, module: 'employees' },
     ],
   },
   {

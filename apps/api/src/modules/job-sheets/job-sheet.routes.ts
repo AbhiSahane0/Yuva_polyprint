@@ -40,14 +40,14 @@ router.get('/:id', validate({ params: idParamSchema }), asyncHandler(controller.
 
 router.post(
   '/',
-  requireModule('jobs'),
+  requireModule('jobSheets'),
   validate({ body: jobSheetSchema }),
   asyncHandler(controller.create),
 );
 
 router.patch(
   '/:id',
-  requireModule('jobs'),
+  requireModule('jobSheets'),
   validate({ params: idParamSchema, body: updateJobSheetSchema }),
   asyncHandler(controller.update),
 );
@@ -55,7 +55,7 @@ router.patch(
 /** Settling the sheet: the cost per kilogram becomes the works' answer. */
 router.post(
   '/:id/cost',
-  requireModule('jobs'),
+  requireModule('jobSheets'),
   validate({ params: idParamSchema }),
   asyncHandler(controller.cost),
 );
@@ -67,7 +67,7 @@ router.post(
  */
 router.post(
   '/:id/post-to-stock',
-  requireModule('jobs'),
+  requireModule('jobSheets'),
   requireModule('inventory'),
   validate({ params: idParamSchema }),
   asyncHandler(controller.post),
@@ -75,7 +75,7 @@ router.post(
 
 router.delete(
   '/:id',
-  requireModule('jobs'),
+  requireModule('jobSheets'),
   validate({ params: idParamSchema }),
   asyncHandler(controller.remove),
 );

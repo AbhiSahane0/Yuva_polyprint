@@ -298,23 +298,23 @@ function AppRoutes() {
           {/*
             Machines reads like Production: where each one is and why one is
             standing is what the whole works asks across the floor all day.
-            Putting one down needs `jobs`, guarded on the API — what a machine
-            COSTS stays on Costing behind `rates`.
+            Putting one down needs `machines`, guarded on the API too — what a
+            machine COSTS stays on Costing behind `rates`.
           */}
           <Route
             path="/machines"
             element={
-              <RequireModule module="resources">
+              <RequireModule module="machines">
                 <MachinesPage />
               </RequireModule>
             }
           />
-          {/* No guard, like Production: the floor reads this to fill in a job
-              card. Adding somebody is refused by the API without `jobs`. */}
+          {/* The floor reads this to fill in a job card. Adding somebody is
+              refused by the API without `employees`. */}
           <Route
             path="/employees"
             element={
-              <RequireModule module="resources">
+              <RequireModule module="employees">
                 <EmployeesPage />
               </RequireModule>
             }
@@ -391,13 +391,13 @@ function AppRoutes() {
           {/*
             Job cards and job sheets are two documents, and these are their two
             screens. A card is the instruction, written before the run; a sheet
-            is what the run consumed, written after it. Both are guarded on
-            `jobs`.
+            is what the run consumed, written after it — two jobs, often two
+            people, so a tick each rather than one for both.
           */}
           <Route
             path="/job-cards"
             element={
-              <RequireModule module="jobs">
+              <RequireModule module="jobCards">
                 <JobCardsPage />
               </RequireModule>
             }
@@ -405,13 +405,13 @@ function AppRoutes() {
           <Route
             path="/job-cards/:id"
             element={
-              <RequireModule module="jobs">
+              <RequireModule module="jobCards">
                 <JobCardPage />
               </RequireModule>
             }
           />
           {/*
-            Job sheets are guarded on `jobs`, the module that owns production.
+            Job sheets are guarded on `jobSheets`.
             Reading is open on the API because the cost a finished sheet
             produces is what the office quotes repeat work from — but a screen
             is a place to type, so the page itself asks for the write module.
@@ -419,7 +419,7 @@ function AppRoutes() {
           <Route
             path="/job-sheets"
             element={
-              <RequireModule module="jobs">
+              <RequireModule module="jobSheets">
                 <JobSheetsPage />
               </RequireModule>
             }
@@ -427,7 +427,7 @@ function AppRoutes() {
           <Route
             path="/job-sheets/:id"
             element={
-              <RequireModule module="jobs">
+              <RequireModule module="jobSheets">
                 <JobSheetPage />
               </RequireModule>
             }

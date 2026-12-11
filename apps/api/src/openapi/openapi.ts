@@ -233,7 +233,7 @@ export function buildOpenApiDocument(serverUrl: string) {
         name: 'Production',
         description:
           'Job cards — what the floor actually did, stage by stage. Readable by anyone signed ' +
-          'in; recording a stage needs `jobs`.',
+          'in; recording a stage needs `production`, or `jobCards` from the floor tablet.',
       },
       {
         name: 'Orders',

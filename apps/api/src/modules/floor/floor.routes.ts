@@ -18,9 +18,10 @@ const router = Router();
  * the tablet at the press and the supervisor watching from the office are
  * looking at the same thing.
  *
- * Recording needs `jobs`, exactly as recording a stage from the office screen
- * does. It is the same write, through the same service, and it would be odd
- * for the tablet to need less.
+ * Recording needs `jobCards`: the tablet is working off the card, and the
+ * card is what the stage is recorded against. The office screen asks for
+ * `production` instead — the same write through the same service, behind a
+ * different tick, which is worth straightening out one day.
  *
  * **The tablet signs in as one shared account and the operator taps their own
  * name.** So the name on a stage is who the floor says ran it, not who is
@@ -32,14 +33,14 @@ router.get('/', validate({ query: floorBoardQuerySchema }), asyncHandler(control
 
 router.post(
   '/:stageId/start',
-  requireModule('jobs'),
+  requireModule('jobCards'),
   validate({ body: startFloorJobSchema }),
   asyncHandler(controller.start),
 );
 
 router.post(
   '/:stageId/finish',
-  requireModule('jobs'),
+  requireModule('jobCards'),
   validate({ body: finishFloorJobSchema }),
   asyncHandler(controller.finish),
 );
@@ -48,14 +49,14 @@ router.post(
    difference is what the log says afterwards. */
 router.post(
   '/:stageId/hold',
-  requireModule('jobs'),
+  requireModule('jobCards'),
   validate({ body: holdFloorJobSchema }),
   asyncHandler(controller.hold),
 );
 
 router.post(
   '/:stageId/resume',
-  requireModule('jobs'),
+  requireModule('jobCards'),
   validate({ body: resumeFloorJobSchema }),
   asyncHandler(controller.resume),
 );

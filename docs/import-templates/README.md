@@ -1,20 +1,26 @@
 # The job data import template
 
-Two workbooks, built from the same definition:
+One definition, three workbooks:
 
-| File                                 | For                                                                                                                                                                                                                                                                                                                  |
-| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `yuva-job-data-import-template.xlsx` | empty, with one made-up worked example. Give this to anyone entering jobs from scratch. Committed.                                                                                                                                                                                                                   |
-| `yuva-job-data-filled.xlsx`          | the same workbook carrying all 446 jobs and 83 customers the works already has, so they correct and extend rather than retype. **Not committed** — it holds every customer's contact person, mobile, address and GSTIN, and this repository is public. Rebuild it with the commands below and hand it over directly. |
+| File                                           | For                                                                                                                                                          |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `yuva-job-data-import-template.xlsx`           | empty, with one made-up worked example. Give this to anyone entering jobs from scratch. Committed.                                                           |
+| `yuva-job-data-filled.xlsx`                    | the works' own 446 jobs and 37 customers, taken off their _Jobs Data_ sheet and nothing else. Blank wherever that sheet is blank. **Not committed.**         |
+| `yuva-job-data-filled-with-erp-companies.xlsx` | the same, except the company on each job is filled in as the ERP worked it out — a guess on 269 rows, which is why it is a separate file. **Not committed.** |
+
+The two filled workbooks hold every customer's contact person, mobile, address
+and GSTIN, and this repository is public. Rebuild them with the commands below
+and hand them over directly. The worked example in the empty one is invented
+for the same reason.
 
 ## Why they exist
 
 The legacy _Production management May-2025 → Jobs Data_ sheet is what the works
-has today, and four things in it cost time on every import:
+has today, and these cost time on every import:
 
 | In the old sheet                                                                                               | In the template                                                        |
 | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| 13 job codes shared by 36 different jobs                                                                       | the CHECK column refuses a repeat                                      |
+| 22 job codes shared by 62 differently-named jobs, over 64 rows; 21 rows with no code at all                    | the CHECK column refuses a repeat and asks for a missing one           |
 | `12-13` typed into a General cell became `13 December 2024` — 80 cells across Viscosity and Single roll weight | both are text columns; the fill rebuilds the 80 from the month and day |
 | Company, address and mobile mashed into one cell, filled on 93 rows of 446                                     | a Customers sheet, with the Jobs sheet picking from it                 |
 | `#DIV/0!` in _No of pouches in Kg_, and six columns of `x` / `xx` / `●●●●●`                                    | derived columns calculate themselves; the placeholder columns are gone |
@@ -26,44 +32,65 @@ Every column, dropdown and required field is taken from the ERP's own job form,
 and from the `Job` and `Customer` models. That is deliberate: what the client
 types has to land in the database without anyone translating it on the way.
 
-**So the two have to be regenerated together.** Change a dropdown or add a field
-to `job-fields.ts` and these workbooks are out of date until you rebuild them.
-
-The worked example in the empty workbook is invented — `Example Foods`, mobile
-`9000000000` — for the same reason the filled one is not committed. Never paste
-a real customer into it.
+**So all three have to be regenerated together.** Change a dropdown or add a
+field to `job-fields.ts` and these workbooks are out of date until you rebuild
+them.
 
 ## Rebuilding
 
 ```bash
-python3 docs/import-templates/build-template.py          # the empty one
-npm run dump:template-data -w @yuva/api                  # ERP jobs + customers
-python3 docs/import-templates/fill-template.py           # the pre-filled one
+python3 docs/import-templates/build-template.py     # the empty one
+python3 docs/import-templates/fill_from_sheet.py    # their 446 jobs
 ```
 
-`fill-template.py` reads the current workbook from `~/Downloads` by default
-(`SOURCE_WORKBOOK` overrides it) and the ERP dump from
-`apps/api/import-reports/erp-jobs.json` (`ERP_JSON` overrides it).
+```bash
+npm run dump:template-data -w @yuva/api             # the ERP's companies
+python3 docs/import-templates/fill_template.py      # ... added to the same fill
+```
 
-### How a job gets its company
+`SOURCE_WORKBOOK` says where the works' workbook is (default `~/Downloads`),
+`TEMPLATE_FILLED_OUT` where to write, `ERP_JSON` where the dump is.
 
-Row positions have drifted between the workbook and the CSV the ERP was built
-from — only 100 of 419 still line up — so jobs are matched on name first and
-code second, and the answer is taken in confidence order:
+`sheet_source.py` holds everything about reading their sheet — the column map,
+the many ways it writes "nothing", the spelling fixes, and the splitting of the
+customer column — so both fills read it identically.
 
-1. an ERP match whose customer **the sheet named** (the ERP parsed it properly:
-   `Maharaja Atta, Hare Ram Agencies, …` → `Maharaja Atta (Hare Ram Agencies)`) — 80 rows
-2. the company **written on that row** of the current sheet — 18 rows
-3. an ERP match the import **inferred** from the brand in the job name — 268 rows
-4. nothing, so the works must say — 80 rows
+### Six company names that no rule can split
 
-The order matters. Taking the ERP's answer first lets a guess overwrite a
-company the sheet states outright, which it did on one row before this was
-fixed.
+`Comapny Name, Address & Mobile` runs the company into the address, and an
+Indian place name often ends in the very word that marks an address: _Hari Om
+**Nagar**_, _Walekar **Wadi**_, _Swatantrya **Chowk**_, _Devthan **Road**_. Cut
+there and the name keeps half the street.
+
+Six of the 42 strings need saying by hand. They live in
+`customer-overrides.local.json`, keyed on the exact source string — and that
+file is **not committed**, because the key is a customer's address. Without it
+the fill still runs and says so; six companies simply come out cut short. Ask
+whoever built the file for a copy, or correct the six on the Customers sheet.
+
+### What the fill will not do
+
+- **No company is guessed.** The sheet names one on 90 of 446 rows, so 356 rows
+  come out blank and the CHECK column asks for the company. `fill_template.py`
+  is the variant that fills the ERP's guesses in.
+- **Nothing is invented to satisfy a required field.** 21 rows have no job
+  code, 2 have no name; they stay empty and get flagged.
+- **`Design` is empty in their sheet** — all 446 rows — so _Design name_ comes
+  out empty too. What they actually type as the design is in _Up 1_.
+- **One string dragged sideways is not data.** On 8 rows the same flavour name
+  sits in _Up 3_, _Up 4_, _Notes_, _Up 2 open width_, _Up 2 height_ and _Up 3
+  open width_ — a fill handle pulled across six columns, one of which is a
+  width. Where one string holds three or more of those columns it is dropped,
+  which leaves 3 real notes out of 11. _Up 1_ and _Up 2_ are never dropped:
+  on one of those rows the same name is genuinely what prints on the first up.
+- **Up 3, Up 4 and the three up widths have no column in the template.** The
+  ERP has the fields; add them to `build-template.py` if the works starts
+  recording them. Nothing was lost — the only values in those five columns
+  were the dragged string.
 
 ### Contact details that are not the customer's
 
-Four customers carry the office's own alert address in place of their own,
+A few customers carry the office's own alert address in place of their own,
 because quotations had to reach a real inbox while sending was being built.
 `scrub_test_contacts` blanks any contact matching `OFFICE_ALERT_EMAIL`,
 `OFFICE_WHATSAPP`, `MAIL_FROM` or `MAIL_REPLY_TO`, read from `apps/api/.env` at
@@ -84,6 +111,13 @@ PET column:
 | 169, 251, 252 | Cholke Dahi 500gm., Suprabha Soyabean Oil 800ml and 500ml          | PET at 80 and 95 micron with 0 GSM |
 | 374           | Navale Paneer 1kg.                                                 | 12 micron Met PET with 0 GSM       |
 | 122           | Plant Pro Efisoil Superbia                                         | 8 micron PET with 16.8 GSM         |
+
+### Proving a fill went in straight
+
+Both fills end with a table of every source column: how many rows hold a real
+value, how many were written, and which template column they went to. Anything
+that does not match is marked, and the only one that should ever differ is
+_Notes_.
 
 ## What still has to be written
 

@@ -50,7 +50,7 @@ const ACTIVITY_TONE: Record<EmployeeActivity, 'brand' | 'neutral' | 'success'> =
 export default function EmployeesPage() {
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
-  const canEdit = canAccess(user, 'jobs');
+  const canEdit = canAccess(user, 'employees');
 
   const [search, setSearch] = useState('');
   const [process, setProcess] = useState('');

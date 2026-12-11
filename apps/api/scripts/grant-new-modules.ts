@@ -15,11 +15,15 @@
  *
  * Administrators are skipped — they see everything regardless of ticks.
  * Idempotent: run it twice and the second run reports nothing to do.
+ *
+ * `resources` has since been split into `machines` and `employees`, and this
+ * list says both — running it again must not put a module name back that the
+ * app no longer knows.
  */
 import { prisma } from '../src/lib/prisma.js';
 
 /** Open to anyone signed in before this change. */
-const WAS_OPEN_TO_ALL = ['orders', 'dispatch', 'planning', 'production', 'resources'];
+const WAS_OPEN_TO_ALL = ['orders', 'dispatch', 'planning', 'production', 'machines', 'employees'];
 
 /** Came free with another module, so it follows that one. */
 const FOLLOWED: { module: string; camefrom: string }[] = [{ module: 'costing', camefrom: 'rates' }];
