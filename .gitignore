@@ -60,6 +60,13 @@ apps/web/public/_dev/
 quotation-designs/
 
 # The job-data template carrying the works' own jobs. Rebuilt by
-# `docs/import-templates/fill-template.py`, and it holds every customer's
+# `docs/import-templates/fill_from_sheet.py`, and it holds every customer's
 # contact person, mobile, address and GSTIN — this repository is public.
-docs/import-templates/yuva-job-data-filled.xlsx
+docs/import-templates/yuva-job-data-filled*.xlsx
+
+# Hand corrections to the customer column of the works' workbook, keyed on the
+# source string. Customer names and addresses, so not committed either.
+docs/import-templates/customer-overrides.local.json
+
+# Python bytecode from the template scripts
+__pycache__/

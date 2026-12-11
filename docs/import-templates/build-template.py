@@ -427,18 +427,27 @@ r += 1
 c = start.cell(r, 2, 'How to fill it in')
 c.font = Font(name=F, size=12, bold=True, color=BRAND)
 r += 1
-for n, body in enumerate([
+steps = [
     'Start on the Customers sheet. The Jobs sheet cannot name a company that is not listed there.',
     'A header marked with a gold star is needed. Everything else you can leave blank — blank means '
     '"we do not know", which is better than a guess.',
-    'Row 3 on both sheets is a filled-in example, shaded yellow. Look at it, then delete that row '
-    'before you send the file back.',
+]
+if WITH_EXAMPLE:
+    steps.append(
+        'Row 3 on both sheets is a filled-in example, shaded yellow. Look at it, then delete that '
+        'row before you send the file back.')
+else:
+    steps.append(
+        'Both sheets already hold the jobs and companies we have on file. Every row is real — '
+        'correct what is wrong and fill what is missing, but do not delete a row to tidy it up.')
+steps += [
     'Watch the CHECK column at the far right. It stays empty while a row is fine and tells you '
     'what is wrong when it is not. Send the file when every CHECK cell is empty.',
     'The grey columns work themselves out from what you type. Leave them alone.',
     'Do not rename the sheets, move the columns, or insert a column in the middle. Adding rows at '
     'the bottom is fine.',
-], start=1):
+]
+for n, body in enumerate(steps, start=1):
     r = line(r, f'{n}.', body)
 r += 1
 
@@ -448,19 +457,22 @@ r += 1
 r = line(r, 'Ranges', 'Viscosity and Single roll weight take a range such as 15-16 or 60-70. '
                       'Those columns are already set to text, so Excel will not quietly turn '
                       '15-16 into a date. It has done exactly that in the old sheet.')
-r = line(r, 'One code, one job', 'A job code may be used only once. In the old sheet thirteen '
-                                 'codes were shared by different jobs, and we cannot tell which '
-                                 'is which. The CHECK column flags a repeat.')
+r = line(r, 'One code, one job', 'A job code may be used only once. In the old sheet '
+                                 'twenty-two codes were shared by different jobs over sixty-four '
+                                 'rows, and we cannot tell which is which. The CHECK column flags '
+                                 'a repeat.')
 r += 1
 
 c = start.cell(r, 2, 'What the colours mean')
 c.font = Font(name=F, size=12, bold=True, color=BRAND)
 r += 1
-for label, fill, body in [
+swatches = [
     ('Type here',   'FFFFFF', 'A white cell is yours to fill in.'),
     ('Worked out',  CALC_BG,  'A grey cell calculates itself. Typing over it breaks the sum.'),
-    ('Example',     EG_BG,    'Row 3 on each sheet. Delete it before sending.'),
-]:
+]
+if WITH_EXAMPLE:
+    swatches.append(('Example', EG_BG, 'Row 3 on each sheet. Delete it before sending.'))
+for label, fill, body in swatches:
     swatch = start.cell(r, 2, label)
     swatch.font = Font(name=F, size=10, bold=True, color=INK)
     swatch.fill = PatternFill('solid', fgColor=fill)
